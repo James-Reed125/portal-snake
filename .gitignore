@@ -1,0 +1,6 @@
+
+.config/
+.vnc/
+*.class
+.DS_Store
+.env
