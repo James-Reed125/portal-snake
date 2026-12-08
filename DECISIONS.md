@@ -42,3 +42,13 @@ Result: ACCEPTED Diff: +312 -17
 Verified By: java Main.java, The snake moved in the correct direction based on the arrow keys I pressed. Snake stayed continously moving once a key was pressed unless it hit a wall.
 
 Went Wrong : Nothing
+
+### Entry 3 - Collision with walls
+Prompt: "I want you to implement the feature that if the snake attempts to move outside the grid then the game resets to the orginial position with the snake not moving until a valid arrow key is pressed. The snake should be reset to its orginal size, position and facing direction regardless of where it collided with the wall. This will later be adjusted to a death screen but for not just set it back to  its original position. keep collision and snake reseting seperate from the GUI for later testing."
+
+Result: ACCEPTED Diff +118 -9
+    SnakeCharacter.java got a reset method to reset snake back to its original configuration. MovementController.java had its method tick edited to continuously check if the snake's next step is within the bounds of the grid, if not it resets the snakes position.
+
+Verified By: java Main.java , The snake's collision with the wall seemed consistant with the snake always being reset back to the same original position. Tested with testTopAndSideWallCollisionsReset() , testResetRestoresBodyAndPosition() and testSnakeStaysStationaryAfterCollision() in the GameStateTest class  to confirm that the snakes collision with the walls was correct, the snake reset back to its original position after the collision and that the snake stayed stationary after the collision. All three JUnit tests passed
+
+Went Wrong: Nothing

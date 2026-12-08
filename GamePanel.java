@@ -31,10 +31,19 @@ class GamePanel extends JPanel {
     private static final Color LIGHT_GREEN = Color.decode("#4c9a45");
     private static final Color DARK_GREEN = Color.decode("#438a3d");
 
-    // Character colors: a head that stands out from the green board and a
-    // slightly different body shade so the two tiles are distinguishable.
-    private static final Color HEAD_COLOR = Color.decode("#d94f2b");
-    private static final Color BODY_COLOR = Color.decode("#9c371c");
+    // Character colors: a purple head and a slightly darker purple body so the
+    // two tiles are visually distinguishable.
+    private static final Color HEAD_COLOR = Color.decode("#9b3fc4");
+    private static final Color BODY_COLOR = Color.decode("#6e2b91");
+
+    // Food colors: apples are red, the pineapple is yellow. (Placeholder fills;
+    // sprite images are added later.)
+    private static final Color APPLE_COLOR = Color.decode("#e23b3b");
+    private static final Color PINEAPPLE_COLOR = Color.decode("#f4d03f");
+
+    // HUD text colors for the apples-consumed counter.
+    private static final Color TEXT_COLOR = Color.WHITE;
+    private static final Color TEXT_SHADOW_COLOR = new Color(0, 0, 0, 160);
 
     /**
      * Creates a panel bound to the given backend state and movement controller.
@@ -48,10 +57,14 @@ class GamePanel extends JPanel {
         setFocusable(true);
         setBackground(DARK_GREEN);
 
-        // Schedule one tick per controller interval and repaint. The interval
-        // is read from the (adjustable) controller rather than hardcoded.
-        tickTimer = new Timer(controller.getTickIntervalMillis(), e -> {
+        // Schedule one tick per controller interval and repaint. The interval is
+        // re-read each tick so a pineapple speed boost (halved interval) takes
+        // effect immediately without reconstructing the timer. The timer is
+        // reached via the event's source to avoid referencing the field inside
+        // its own initializer.
+        tickTimer = new Timer(controller.getEffectiveTickIntervalMillis(), e -> {
             controller.tick();
+            ((Timer) e.getSource()).setDelay(controller.getEffectiveTickIntervalMillis());
             repaint();
         });
         tickTimer.start();
@@ -97,12 +110,12 @@ class GamePanel extends JPanel {
     }
 
     /**
-     * Re-reads the controller's speed and reschedules the timer accordingly.
-     * Call this after changing {@link MovementController#setTickIntervalMillis}
-     * to make the GUI match the backend speed.
+     * Re-reads the controller's (boost-aware) speed and reschedules the timer
+     * accordingly. Call this after changing the backend speed to make the GUI
+     * match.
      */
     public void syncSpeed() {
-        tickTimer.setDelay(controller.getTickIntervalMillis());
+        tickTimer.setDelay(controller.getEffectiveTickIntervalMillis());
     }
 
     /**
@@ -128,7 +141,9 @@ class GamePanel extends JPanel {
         int originY = (getHeight() - boardPixels) / 2;
 
         drawGrid(g2, originX, originY, cellSize);
+        drawFood(g2, originX, originY, cellSize);
         drawCharacter(g2, originX, originY, cellSize);
+        drawCounter(g2);
     }
 
     /*
@@ -148,6 +163,29 @@ class GamePanel extends JPanel {
     }
 
     /*
+     * Draws the apples (red) and the pineapple (yellow). Each is inset slightly
+     * from its tile so the checkerboard border stays visible behind it.
+     */
+    private void drawFood(Graphics2D g2, int originX, int originY, int cellSize) {
+        FoodBoard food = state.getFood();
+        int inset = Math.max(1, cellSize / 6);
+        int size = cellSize - 2 * inset;
+
+        g2.setColor(APPLE_COLOR);
+        for (Coord c : food.getApples()) {
+            int px = originX + c.getX() * cellSize + inset;
+            int py = originY + c.getY() * cellSize + inset;
+            g2.fillOval(px, py, size, size);
+        }
+
+        g2.setColor(PINEAPPLE_COLOR);
+        Coord pine = food.getPineapple();
+        int px = originX + pine.getX() * cellSize + inset;
+        int py = originY + pine.getY() * cellSize + inset;
+        g2.fillRect(px, py, size, size);
+    }
+
+    /*
      * Draws the character tiles. The head is colored differently from the
      * body so its two tiles are visually distinct.
      */
@@ -159,5 +197,33 @@ class GamePanel extends JPanel {
             int py = originY + c.getY() * cellSize;
             g2.fillRect(px, py, cellSize, cellSize);
         }
+    }
+
+    /*
+     * Draws the apples-consumed counter in the top-left corner. It is shown on
+     * every frame, and appends a marker while a pineapple speed boost is active.
+     */
+    private void drawCounter(Graphics2D g2) {
+        FoodBoard food = state.getFood();
+        String text = "Apples: " + food.getApplesConsumed();
+        if (controller.isBoosted()) {
+            text = text + "   SPEED x2";
+        }
+
+        Font font = getFont().deriveFont(Font.BOLD, 20f);
+        g2.setFont(font);
+        FontMetrics fm = g2.getFontMetrics();
+        int tx = 10;
+        int ty = 10 + fm.getAscent();
+
+        // A translucent panel behind the text keeps it readable over the tiles.
+        g2.setColor(TEXT_SHADOW_COLOR);
+        g2.fillRoundRect(tx - 6, ty - fm.getAscent() - 4,
+                fm.stringWidth(text) + 12, fm.getHeight() + 8, 8, 8);
+
+        g2.setColor(TEXT_SHADOW_COLOR);
+        g2.drawString(text, tx + 1, ty + 1);
+        g2.setColor(TEXT_COLOR);
+        g2.drawString(text, tx, ty);
     }
 }

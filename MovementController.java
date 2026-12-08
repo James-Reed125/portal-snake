@@ -12,26 +12,36 @@
  *    (delegated to {@link SnakeCharacter#turn(Direction)}).
  *  - The character cannot leave the grid: if a step would move its head outside
  *    the board, the character is reset to its original size, position, and
- *    facing direction, and movement stops so it stays idle until the next
- *    arrow-key press. (This is a stand-in for a future death screen.)
- *  - Speed is adjustable via the tick interval so callers can tune how many
- *    milliseconds elapse between automatic steps.
+ *    facing direction, the apples-consumed counter is reset, and movement stops
+ *    so it stays idle until the next arrow-key press. (This is a stand-in for a
+ *    future death screen.)
+ *  - Stepping onto an apple is consumed by the {@link FoodBoard} (counter + 1,
+ *    apple re-spawns); stepping onto the pineapple re-spawns it and doubles the
+ *    snake's speed for {@value #BOOST_DURATION_MILLIS} ms.
+ *  - Speed is adjustable via the tick interval; while a pineapple boost is
+ *    active the effective interval is halved so the snake moves twice as fast.
+ *    The boost is measured in simulated time (the interval charged per tick),
+ *    which keeps it deterministic and unit-testable without a real clock.
  *
  * @author Purdue CS
- * @version December 7, 2026
+ * @version December 8, 2026
  */
 public class MovementController {
     // Default milliseconds between automatic steps (lower = faster)
     public static final int DEFAULT_TICK_INTERVAL_MILLIS = 200;
     // Minimum allowed interval to guard against a runaway timer
     public static final int MIN_TICK_INTERVAL_MILLIS = 16;
+    // How long (in milliseconds) a pineapple speed boost lasts
+    public static final int BOOST_DURATION_MILLIS = 5000;
 
     // The backend state being driven
     private final GameState state;
     // True once the first key press has started continuous movement
     private boolean running;
-    // Milliseconds between automatic steps (adjustable speed)
+    // Milliseconds between automatic steps at normal speed (adjustable)
     private int tickIntervalMillis;
+    // Remaining boost time in ms; 0 (or less) means no active boost
+    private int boostRemainingMillis;
 
     /**
      * Creates a controller for the given state, initially idle.
@@ -58,9 +68,32 @@ public class MovementController {
         return running;
     }
 
-    /** @return the current number of milliseconds between steps */
+    /** @return the base number of milliseconds between steps (ignoring boost) */
     public int getTickIntervalMillis() {
         return tickIntervalMillis;
+    }
+
+    /**
+     * Returns the number of milliseconds the GUI should actually wait between
+     * steps right now. This is the base interval halved while a pineapple boost
+     * is active (so the snake visibly moves twice as fast), clamped to the
+     * minimum interval.
+     *
+     * @return the effective, boost-aware step interval in milliseconds
+     */
+    public int getEffectiveTickIntervalMillis() {
+        int interval = isBoosted() ? tickIntervalMillis / 2 : tickIntervalMillis;
+        return Math.max(MIN_TICK_INTERVAL_MILLIS, interval);
+    }
+
+    /** @return true while a pineapple speed boost is currently active */
+    public boolean isBoosted() {
+        return boostRemainingMillis > 0;
+    }
+
+    /** @return the remaining boost time in milliseconds (0 when not boosted) */
+    public int getBoostRemainingMillis() {
+        return Math.max(0, boostRemainingMillis);
     }
 
     /**
@@ -99,8 +132,15 @@ public class MovementController {
      *
      * Wall collision: when the next step would move the head outside the grid,
      * the character is reset to its original size, position, and facing
-     * direction and movement is stopped, so it remains idle until the next
-     * arrow-key press. The reset is performed regardless of which wall was hit.
+     * direction, the apples-consumed counter and food layout are reset, any
+     * active boost is cancelled, and movement is stopped, so the character
+     * remains idle until the next arrow-key press. The reset is performed
+     * regardless of which wall was hit.
+     *
+     * Food: after a successful advance, an apple under the new head is eaten
+     * (counter + 1 and the apple re-spawns elsewhere), and a pineapple under the
+     * new head starts a {@value #BOOST_DURATION_MILLIS} ms double-speed boost and
+     * re-spawns the pineapple elsewhere.
      *
      * @return true if the character actually moved on this tick (false when
      *         idle or when this tick triggered a wall-collision reset)
@@ -110,19 +150,33 @@ public class MovementController {
             return false;
         }
         SnakeCharacter character = state.getCharacter();
-        // Wall collision: put the character back to its start and stop moving.
+        FoodBoard food = state.getFood();
+        // Wall collision: reset character, food counter, boost, and stop moving.
         if (!state.isWithinBounds(character.peekNextHead())) {
             character.reset();
+            food.reset();
+            boostRemainingMillis = 0;
             running = false;
             return false;
         }
         character.advance();
+        // Resolve food under the snake's new head.
+        Coord head = character.getHead();
+        food.eatApple(head);
+        if (food.eatPineapple(head)) {
+            boostRemainingMillis = BOOST_DURATION_MILLIS;
+        }
+        // Charge this step's elapsed (effective) time against any active boost.
+        if (boostRemainingMillis > 0) {
+            boostRemainingMillis -= getEffectiveTickIntervalMillis();
+        }
         return true;
     }
 
     /**
      * Stops continuous movement. The character holds its current position and
-     * facing direction until the next key press restarts it.
+     * facing direction until the next key press restarts it. Any active boost
+     * is left to run down naturally on subsequent ticks.
      */
     public void stop() {
         running = false;

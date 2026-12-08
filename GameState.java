@@ -1,8 +1,9 @@
 /**
  * GameState class
  * Pure backend model of the current game world. It owns the square grid
- * dimension and the player character, and exposes grid-space queries used by
- * both the renderer and future tests.
+ * dimension, the player character, and the {@link FoodBoard} of apples and the
+ * pineapple, and exposes grid-space queries used by both the renderer and
+ * future tests.
  *
  * The grid is square: a single size variable defines both the number of
  * columns and rows. The default board is 15x15 with coordinates starting at
@@ -22,16 +23,20 @@ public class GameState {
     private final int gridSize;
     // The single player character on the board
     private final SnakeCharacter character;
+    // The apples and pineapple scattered across the grid
+    private final FoodBoard food;
 
     /**
-     * Creates the default game state: a 15x15 grid with the starting character.
+     * Creates the default game state: a 15x15 grid with the starting character
+     * and a randomly placed set of apples and one pineapple.
      */
     public GameState() {
         this(DEFAULT_GRID_SIZE, new SnakeCharacter());
     }
 
     /**
-     * Creates a game state with a specific grid size and character.
+     * Creates a game state with a specific grid size and character, then
+     * scatters a default food board (apples and pineapple) around the character.
      *
      * @param gridSize  number of columns and rows (>= 1)
      * @param character the player character
@@ -39,14 +44,32 @@ public class GameState {
      * @throws NullPointerException     if character is null
      */
     public GameState(int gridSize, SnakeCharacter character) {
+        this(gridSize, character, new FoodBoard(gridSize, character));
+    }
+
+    /**
+     * Creates a game state with an explicit food board. Used by tests that need
+     * deterministic apple/pineapple positions.
+     *
+     * @param gridSize  number of columns and rows (>= 1)
+     * @param character the player character
+     * @param food      the board of apples and the pineapple
+     * @throws IllegalArgumentException if gridSize is less than 1
+     * @throws NullPointerException     if character or food is null
+     */
+    public GameState(int gridSize, SnakeCharacter character, FoodBoard food) {
         if (gridSize < 1) {
             throw new IllegalArgumentException("gridSize must be at least 1");
         }
         if (character == null) {
             throw new NullPointerException("character must not be null");
         }
+        if (food == null) {
+            throw new NullPointerException("food must not be null");
+        }
         this.gridSize = gridSize;
         this.character = character;
+        this.food = food;
     }
 
     /** @return the number of columns and rows on the square grid */
@@ -57,6 +80,11 @@ public class GameState {
     /** @return the player character */
     public SnakeCharacter getCharacter() {
         return character;
+    }
+
+    /** @return the board of apples and the pineapple */
+    public FoodBoard getFood() {
+        return food;
     }
 
     /**
