@@ -41,4 +41,15 @@ public enum Direction {
     public int getDy() {
         return dy;
     }
+
+    /**
+     * Reports whether this direction points exactly opposite another, i.e. a
+     * 180-degree reversal. Used to forbid the character from turning around.
+     *
+     * @param other the direction to compare against
+     * @return true when the two directions are opposites
+     */
+    public boolean isOpposite(Direction other) {
+        return this.dx == -other.dx && this.dy == -other.dy;
+    }
 }

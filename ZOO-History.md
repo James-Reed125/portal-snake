@@ -37,10 +37,10 @@ Default question :
     6. The animation loop now runs forever: every 64 ms the Timer fires repaint(); Swing calls GamePanel.paintComponent(g) (line 35); it iterates the three sprites calling each one's draw(...) (line 40); each PixelSprite.draw advances animationStep, nudges the sprite up/down, and redraws its image; the cycle repeats until the window is closed (EXIT_ON_CLOSE terminates the JVM and stops the Timer).
 
     IN SHORT: Main builds the window and populates it; GamePanel is the canvas owning a list of Sprites and repainting them on a fixed timer; Sprite is the interface decoupling the panel from any particular sprite; PixelSprite is one implementation that loads a PNG and self-animates each frame. The standalone Hello.java is just an unrelated starter file.
-
+--- 
 
 Prompt 1 : Build grid and initial starting character
-"Edit Main.java and GamePanel.java or make/edit any other files of your choosing to make a grid whos size is a square decided by a variable. make the initial grid size is 15x15. The grid should be a checkered pattern  with two different colors of green that are slighly different shades. Add a character who is two tiles long whos head starts on (4,8)  with cooridinates starting at (0,0). the character also always starts in that position looking to the right. remove the existing ducks and train. Keep backend game states seperate from frontendGUI for future tests."
+"Now I want you to implement the use of the keyboards arrow keys in order to move the snake character the body should follow the heads movement. The character should be continously moving( use a wy for this speed to be adjusted at a later stage) and not be able to leave the grid. the snake can also only turn to its left and right and never a 180 degree turn. Move exactly one tile at a time. the snake should only start moving once after the first key press but after then it keeps moving until stopped(this will be changed later so make it adjustable). Keep movement seperate from GUI for future tests."
 
 
     I've implemented the square, variable-sized grid with a checkered green pattern and a two-tile starting character, with a clean backend/frontend separation. The project compiles without errors (`javac` exit code 0).
@@ -73,3 +73,56 @@ Prompt 1 : Build grid and initial starting character
 
     Sprite.java and PixelSprite.java were left intact (unused) for future use. Verified the whole project compiles cleanly (javac exit 0). Run with: javac *.java && java Main.
 
+---
+Prompt 2: "Edit Main.java and GamePanel.java or make/edit any other files of your choosing to make a grid whos size is a square decided by a variable. make the initial grid size is 15x15. The grid should be a checkered pattern  with two different colors of green that are slighly different shades. Add a character who is two tiles long whos head starts on (4,8)  with cooridinates starting at (0,0). the character also always starts in that position looking to the right. remove the existing ducks and train. Keep backend game states seperate from frontendGUI for future tests."
+
+
+    Zoo said
+
+    Arrow-key movement is implemented, with all game rules kept in the backend, separate from the GUI. The project compiles cleanly and a headless verification confirmed every movement rule passes.
+
+    What changed
+    Backend (pure logic, no java.awt — fully testable):
+
+    Direction.java — added isOpposite(Direction) to detect 180-degree reversals.
+    SnakeCharacter.java — now mutable:
+    turn(Direction) accepts left/right turns, rejects 180° reversals.
+    advance() moves the head one tile and shifts each body tile onto the one in front, so the body follows the head.
+    peekNextHead() exposes the projected head so bounds can be checked without moving.
+    MovementController.java — the engine that owns the game-loop rules:
+    Start on first key press: idle until onKeyPress is called once, then continuous.
+    Move exactly one tile per tick().
+    Wall blocking: a step whose next head leaves the grid is refused instead of performed.
+    Adjustable speed: tickIntervalMillis (default 200, floor 16) via setTickIntervalMillis, plus stop() to halt.
+    Frontend (input + rendering only):
+
+    GamePanel.java — added a KeyListener mapping arrow keys to Direction calls on the controller, and a Swing Timer used purely as a scheduler that calls controller.tick() then repaints. It reads the interval from the controller and exposes syncSpeed() so a speed change is reflected. No rules live here.
+    Main.java — builds the GameState, wraps it in a MovementController, and passes both to the panel.
+    How the requirements map
+    Arrow keys move the snake, body follows head → SnakeCharacter.advance().
+    Continuously moving with adjustable speed → controller tickIntervalMillis + GUI timer; call controller.setTickIntervalMillis(...) then panel.syncSpeed().
+    Can't leave the grid → wall block in MovementController.tick() using GameState.isWithinBounds.
+    Only left/right turns, never 180° → SnakeCharacter.turn() + Direction.isOpposite().
+    Exactly one tile per move → one advance() per tick.
+    Starts only after first key press, then keeps going until stopped → running flag set on first onKeyPress, stop() to halt.
+    Movement separate from GUI for tests → all rules in backend; verified headlessly (no Swing) in a temporary test that passed all 11 checks.
+    To run: javac *.java && java Main. Use the arrow keys to begin moving.
+
+    Note: one caveat worth flagging for later — when the snake is blocked by a wall, tick() keeps returning without moving, so it will sit at the edge. Since you mentioned stop/behavior will change later, I left the block as a simple hold rather than auto-reversing.
+
+
+    Task Completed
+    Implemented arrow-key movement with the body following the head, keeping all game logic in the backend separate from the GUI.
+
+    Backend (no java.awt, testable):
+
+    Direction.java: added isOpposite() for 180-degree detection.
+    SnakeCharacter.java: mutable now — turn() allows only left/right (rejects 180° reversals), advance() moves head one tile and shifts the body to follow, peekNextHead() exposes the projected tile for bounds checks.
+    MovementController.java (new): owns the game-loop rules — idle until the first key press then continuous, one tile per tick(), wall blocking via GameState.isWithinBounds, adjustable speed (tickIntervalMillis, default 200ms, floor 16) plus stop().
+    Frontend (input + rendering only):
+
+    GamePanel.java: added a KeyListener mapping arrow keys to controller.onKeyPress(), and a Swing Timer used purely as a scheduler calling controller.tick() then repaint(); reads interval from the controller and offers syncSpeed(). No rules live here.
+    Main.java: builds GameState, wraps it in a MovementController, passes both to the panel.
+    Verification: project compiles cleanly (javac exit 0) and a headless backend test confirmed all rules — start-on-first-key, one-tile body-follow movement, 180° rejection, perpendicular turns, and wall clamping (never leaves grid). Temporary test file was removed.
+
+    To run: javac *.java && java Main, then use the arrow keys to start moving.

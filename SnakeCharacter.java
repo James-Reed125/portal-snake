@@ -6,10 +6,16 @@ import java.util.List;
  * SnakeCharacter class
  * Backend model for the player-controlled character. The character occupies
  * a fixed number of grid tiles (two by default), with a distinct head and a
- * trailing body that extends opposite the current facing direction.
+ * trailing body that follows the head's movement.
  *
  * The initial character starts at head coordinate (4,8) facing RIGHT with the
  * origin (0,0) in the top-left corner of the grid.
+ *
+ * Movement rules enforced here:
+ *  - The character may only turn left or right; a 180-degree reversal is
+ *    rejected so the head can never fold back onto its own body.
+ *  - Advancing moves the head one tile in the facing direction and shifts each
+ *    body tile onto the position of the tile in front of it (classic follow).
  *
  * This type uses no java.awt dependencies so its movement and layout rules can
  * be unit tested without the GUI.
@@ -107,5 +113,55 @@ public class SnakeCharacter {
     /** @return true if the character occupies the given coordinate */
     public boolean occupies(Coord c) {
         return segments.contains(c);
+    }
+
+    /**
+     * Computes the head coordinate the character would move into on the next
+     * advance, without mutating state. Callers use this to test whether the
+     * next step stays on the grid.
+     *
+     * @return the projected head position for the current facing direction
+     */
+    public Coord peekNextHead() {
+        return getHead().translate(direction.getDx(), direction.getDy());
+    }
+
+    /**
+     * Attempts to turn the character to a new direction. Left and right turns
+     * are accepted; a 180-degree reversal of the current direction is rejected.
+     * Requesting the current direction is treated as a no-op success.
+     *
+     * @param requested the direction to turn toward
+     * @return true if the turn was applied (or was already facing that way),
+     *         false if it was rejected as an illegal 180-degree reversal
+     */
+    public boolean turn(Direction requested) {
+        if (requested == null) {
+            return false;
+        }
+        if (direction.isOpposite(requested)) {
+            // Never allow folding straight back onto the body.
+            return false;
+        }
+        this.direction = requested;
+        return true;
+    }
+
+    /**
+     * Advances the character exactly one tile in its facing direction. The head
+     * steps forward and every body tile slides onto the position of the tile
+     * directly in front of it, so the body follows the head's movement.
+     *
+     * Bounds are NOT checked here; callers should confirm the projected head
+     * (see {@link #peekNextHead()}) is legal before advancing.
+     */
+    public void advance() {
+        // Move each body tile onto the previous tile's position, tail first so
+        // the source positions are still intact when read.
+        for (int i = segments.size() - 1; i > 0; i--) {
+            segments.set(i, segments.get(i - 1));
+        }
+        // Then move the head forward one tile in the facing direction.
+        segments.set(0, peekNextHead());
     }
 }

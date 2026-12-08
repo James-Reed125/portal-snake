@@ -1,15 +1,20 @@
 import javax.swing.*;
 import java.awt.*;
+import java.awt.event.KeyAdapter;
+import java.awt.event.KeyEvent;
 
 /**
  * GamePanel class
- * Frontend rendering surface. It extends JPanel and is responsible ONLY for
- * drawing: it reads immutable state from a {@link GameState} and paints the
- * square checkerboard grid plus the player character.
+ * Frontend rendering and input surface. It extends JPanel and is responsible
+ * ONLY for presentation concerns:
+ *  - painting the square checkerboard grid and the player character from a
+ *    {@link GameState}, and
+ *  - translating keyboard arrow keys into {@link MovementController} calls,
+ *    plus scheduling the controller's periodic {@code tick()}.
  *
- * All game rules live in the backend classes (GameState, SnakeCharacter,
- * Coord, Direction), keeping this GUI layer separate so the logic can be
- * unit tested without rendering.
+ * None of the movement rules live here; they all live in the backend
+ * ({@link MovementController}, {@link SnakeCharacter}, {@link GameState}),
+ * keeping the GUI separate so the logic can be unit tested without rendering.
  *
  * @author Purdue CS
  * @version December 7, 2026
@@ -17,6 +22,10 @@ import java.awt.*;
 class GamePanel extends JPanel {
     // The backend state to render
     private final GameState state;
+    // The backend engine that owns all movement rules
+    private final MovementController controller;
+    // Swing timer used purely as a scheduler that drives controller.tick()
+    private final Timer tickTimer;
 
     // Two slightly different shades of green for the checkerboard
     private static final Color LIGHT_GREEN = Color.decode("#4c9a45");
@@ -28,17 +37,72 @@ class GamePanel extends JPanel {
     private static final Color BODY_COLOR = Color.decode("#9c371c");
 
     /**
-     * Creates a panel bound to the given backend game state.
+     * Creates a panel bound to the given backend state and movement controller.
      *
-     * @param state the game state to render
+     * @param state      the game state to render
+     * @param controller the backend movement engine driving the character
      */
-    public GamePanel(GameState state) {
+    public GamePanel(GameState state, MovementController controller) {
         this.state = state;
+        this.controller = controller;
         setFocusable(true);
         setBackground(DARK_GREEN);
 
-        // Refresh the display on a set interval
-        new Timer(64, e -> repaint()).start();
+        // Schedule one tick per controller interval and repaint. The interval
+        // is read from the (adjustable) controller rather than hardcoded.
+        tickTimer = new Timer(controller.getTickIntervalMillis(), e -> {
+            controller.tick();
+            repaint();
+        });
+        tickTimer.start();
+
+        // Route arrow keys to the backend controller.
+        addKeyListener(new KeyAdapter() {
+            @Override
+            public void keyPressed(KeyEvent e) {
+                handleKey(e.getKeyCode());
+            }
+        });
+    }
+
+    /** @return the backend controller so callers can adjust speed, etc. */
+    public MovementController getController() {
+        return controller;
+    }
+
+    /*
+     * Maps a Swing key code to a backend Direction and forwards it to the
+     * controller. Unknown keys are ignored.
+     */
+    private void handleKey(int keyCode) {
+        switch (keyCode) {
+            case KeyEvent.VK_UP:
+                controller.onKeyPress(Direction.UP);
+                break;
+            case KeyEvent.VK_DOWN:
+                controller.onKeyPress(Direction.DOWN);
+                break;
+            case KeyEvent.VK_LEFT:
+                controller.onKeyPress(Direction.LEFT);
+                break;
+            case KeyEvent.VK_RIGHT:
+                controller.onKeyPress(Direction.RIGHT);
+                break;
+            default:
+                // Ignore non-arrow keys.
+                return;
+        }
+        // Reflect any immediate turn/heading change without waiting for a tick.
+        repaint();
+    }
+
+    /**
+     * Re-reads the controller's speed and reschedules the timer accordingly.
+     * Call this after changing {@link MovementController#setTickIntervalMillis}
+     * to make the GUI match the backend speed.
+     */
+    public void syncSpeed() {
+        tickTimer.setDelay(controller.getTickIntervalMillis());
     }
 
     /**
@@ -88,11 +152,11 @@ class GamePanel extends JPanel {
      * body so its two tiles are visually distinct.
      */
     private void drawCharacter(Graphics2D g2, int originX, int originY, int cellSize) {
-        for (Coord c : state.getCharacter().getSegments()) {
-            g2.setColor(state.getCharacter().isHead(c) ? HEAD_COLOR : BODY_COLOR);
+        SnakeCharacter character = state.getCharacter();
+        for (Coord c : character.getSegments()) {
+            g2.setColor(character.isHead(c) ? HEAD_COLOR : BODY_COLOR);
             int px = originX + c.getX() * cellSize;
             int py = originY + c.getY() * cellSize;
-            // Leave a one-pixel inset so adjacent tiles remain visible
             g2.fillRect(px, py, cellSize, cellSize);
         }
     }

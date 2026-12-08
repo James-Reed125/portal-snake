@@ -30,11 +30,15 @@ public class Main {
             // Initialize the backend game state (15x15 grid, starting character)
             GameState state = new GameState();
 
+            // The backend engine owns all movement rules; the panel just feeds
+            // it key events and repaints on its ticks.
+            MovementController controller = new MovementController(state);
+
             // Initialize the JFrame
             JFrame frame = new JFrame("Portal Snake");
 
-            // The GamePanel only renders; all rules live in the backend state
-            GamePanel panel = new GamePanel(state);
+            // The GamePanel only renders and schedules; rules stay in backend
+            GamePanel panel = new GamePanel(state, controller);
 
             // Set up the frame parameters and make visible
             frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
