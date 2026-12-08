@@ -16,8 +16,9 @@
  *    so it stays idle until the next arrow-key press. (This is a stand-in for a
  *    future death screen.)
  *  - Stepping onto an apple is consumed by the {@link FoodBoard} (counter + 1,
- *    apple re-spawns); stepping onto the pineapple re-spawns it and doubles the
- *    snake's speed for {@value #BOOST_DURATION_MILLIS} ms.
+ *    apple re-spawns) and grows the character by one tile at its back (see
+ *    {@link SnakeCharacter#grow()}); stepping onto the pineapple re-spawns it and
+ *    doubles the snake's speed for {@value #BOOST_DURATION_MILLIS} ms.
  *  - Speed is adjustable via the tick interval; while a pineapple boost is
  *    active the effective interval is halved so the snake moves twice as fast.
  *    The boost is measured in simulated time (the interval charged per tick),
@@ -138,9 +139,10 @@ public class MovementController {
      * regardless of which wall was hit.
      *
      * Food: after a successful advance, an apple under the new head is eaten
-     * (counter + 1 and the apple re-spawns elsewhere), and a pineapple under the
-     * new head starts a {@value #BOOST_DURATION_MILLIS} ms double-speed boost and
-     * re-spawns the pineapple elsewhere.
+     * (counter + 1, the apple re-spawns elsewhere, and the character grows by one
+     * tile at its back), and a pineapple under the new head starts a
+     * {@value #BOOST_DURATION_MILLIS} ms double-speed boost and re-spawns the
+     * pineapple elsewhere.
      *
      * @return true if the character actually moved on this tick (false when
      *         idle or when this tick triggered a wall-collision reset)
@@ -162,7 +164,10 @@ public class MovementController {
         character.advance();
         // Resolve food under the snake's new head.
         Coord head = character.getHead();
-        food.eatApple(head);
+        // Eating an apple grows the character by one tile at its back.
+        if (food.eatApple(head)) {
+            character.grow();
+        }
         if (food.eatPineapple(head)) {
             boostRemainingMillis = BOOST_DURATION_MILLIS;
         }

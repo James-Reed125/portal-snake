@@ -5,8 +5,11 @@ import java.util.List;
 /**
  * SnakeCharacter class
  * Backend model for the player-controlled character. The character occupies
- * a fixed number of grid tiles (two by default), with a distinct head and a
- * trailing body that follows the head's movement.
+ * a number of grid tiles (two by default), with a distinct head and a trailing
+ * body that follows the head's movement. The length grows by one tile each time
+ * the character consumes an apple (see {@link #grow()}) and returns to the
+ * default length when {@link #reset()} restores it after, for example, a wall
+ * collision.
  *
  * The initial character starts at head coordinate (4,8) facing RIGHT with the
  * origin (0,0) in the top-left corner of the grid.
@@ -163,6 +166,21 @@ public class SnakeCharacter {
         }
         // Then move the head forward one tile in the facing direction.
         segments.set(0, peekNextHead());
+    }
+
+    /**
+     * Grows the character by exactly one tile, measured from the back (tail).
+     * A copy of the current tail tile is appended to the segment list so that
+     * the length increases by one and, on the next {@link #advance()}, the body
+     * slides forward and the new tail settles onto the position the old tail
+     * occupied. The added tile is never off-grid because it duplicates an
+     * already-valid position. Used when the character consumes an apple.
+     */
+    public void grow() {
+        length++;
+        // Append a copy of the current tail so the follow-on advance() leaves the
+        // extra tile trailing the body instead of requiring an off-grid step.
+        segments.add(segments.get(segments.size() - 1));
     }
 
     /**
