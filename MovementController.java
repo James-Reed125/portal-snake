@@ -15,6 +15,11 @@
  *    facing direction, the apples-consumed counter is reset, and movement stops
  *    so it stays idle until the next arrow-key press. (This is a stand-in for a
  *    future death screen.)
+ *  - The character cannot run into its own body: if a step would move its head
+ *    onto a tile occupied by a body segment, the same full reset described above
+ *    is applied. The single exception is the tile currently held by the tail,
+ *    because the tail slides off that tile during the same advance (see
+ *    {@link SnakeCharacter#collidesWithBody(Coord)}).
  *  - Stepping onto an apple is consumed by the {@link FoodBoard} (counter + 1,
  *    apple re-spawns) and grows the character by one tile at its back (see
  *    {@link SnakeCharacter#grow()}); stepping onto the pineapple re-spawns it and
@@ -138,6 +143,11 @@ public class MovementController {
      * remains idle until the next arrow-key press. The reset is performed
      * regardless of which wall was hit.
      *
+     * Self collision: when the next step would move the head onto one of the
+     * character's own body tiles, the exact same full reset is applied. Stepping
+     * onto the tile currently held by the tail is allowed, since the tail vacates
+     * it during the advance.
+     *
      * Food: after a successful advance, an apple under the new head is eaten
      * (counter + 1, the apple re-spawns elsewhere, and the character grows by one
      * tile at its back), and a pineapple under the new head starts a
@@ -145,7 +155,7 @@ public class MovementController {
      * pineapple elsewhere.
      *
      * @return true if the character actually moved on this tick (false when
-     *         idle or when this tick triggered a wall-collision reset)
+     *         idle or when this tick triggered a wall- or self-collision reset)
      */
     public boolean tick() {
         if (!running) {
@@ -155,10 +165,13 @@ public class MovementController {
         FoodBoard food = state.getFood();
         // Wall collision: reset character, food counter, boost, and stop moving.
         if (!state.isWithinBounds(character.peekNextHead())) {
-            character.reset();
-            food.reset();
-            boostRemainingMillis = 0;
-            running = false;
+            triggerDeathReset();
+            return false;
+        }
+        // Self collision: running into the body triggers the same full reset. The
+        // tail tile is allowed because advance() vacates it on this same step.
+        if (character.collidesWithBody(character.peekNextHead())) {
+            triggerDeathReset();
             return false;
         }
         character.advance();
@@ -184,6 +197,19 @@ public class MovementController {
      * is left to run down naturally on subsequent ticks.
      */
     public void stop() {
+        running = false;
+    }
+
+    /*
+     * Shared handling for a fatal collision (wall or self): restores the
+     * character to its starting configuration, clears the apples-consumed
+     * counter and food layout, cancels any active speed boost, and stops
+     * continuous movement so the game idles until the next arrow-key press.
+     */
+    private void triggerDeathReset() {
+        state.getCharacter().reset();
+        state.getFood().reset();
+        boostRemainingMillis = 0;
         running = false;
     }
 }

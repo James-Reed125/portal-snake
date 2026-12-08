@@ -119,6 +119,29 @@ public class SnakeCharacter {
     }
 
     /**
+     * Determines whether moving the head to a projected coordinate would cause
+     * the character to run into its own body. Every currently occupied tile is
+     * lethal EXCEPT the tail (the last segment), because {@link #advance()}
+     * slides the tail off that tile during the very same movement, leaving it
+     * free to be entered. This exception still correctly reports a collision in
+     * the rare case where the tail tile is doubled up (e.g. right after a
+     * {@link #grow()}), since the duplicate tail coordinate is then also present
+     * at the second-to-last index and stays occupied after the advance.
+     *
+     * @param projectedHead the head coordinate about to be entered
+     * @return true when that tile is occupied by a non-vacating body segment
+     */
+    public boolean collidesWithBody(Coord projectedHead) {
+        // Stop one short of the tail: the last segment moves away this step.
+        for (int i = 0; i < segments.size() - 1; i++) {
+            if (segments.get(i).equals(projectedHead)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
      * Computes the head coordinate the character would move into on the next
      * advance, without mutating state. Callers use this to test whether the
      * next step stays on the grid.
