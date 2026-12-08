@@ -1,16 +1,18 @@
 import javax.swing.*;
-import java.awt.*;
 
 /**
  * Main class
- * Creates the SwingUtilities invoke later
- * Initializes the GamePanel object and adds sprites
+ * Application entry point. It builds the backend {@link GameState} and hands
+ * it to the frontend {@link GamePanel}. Keeping state construction here,
+ * separate from rendering, preserves the backend/frontend split for tests.
  *
  * @author Purdue CS
- * @version April 10, 2026
+ * @version December 7, 2026
  */
-
 public class Main {
+
+    // Default window size, chosen so a 15x15 board renders comfortably
+    private static final int FRAME_SIZE = 600;
 
     // Main method for the program
     public static void main(String[] args) {
@@ -20,30 +22,26 @@ public class Main {
 
     /*
      * Declares the invokeLater()
-     * Sets up the JFrame and GamePanel
-     * Adds sprites to the GamePanel
+     * Builds the backend game state, then wires it to the Swing JFrame and
+     * GamePanel for rendering.
      */
     private static void createGUI() {
         SwingUtilities.invokeLater(() -> {
-            // Initialize JFrame
-            JFrame frame = new JFrame("Sprite Example");
+            // Initialize the backend game state (15x15 grid, starting character)
+            GameState state = new GameState();
 
-            // Initialize GamePanel to be a dark green
-            GamePanel panel = new GamePanel(Color.decode("#2f7a30"));
+            // Initialize the JFrame
+            JFrame frame = new JFrame("Portal Snake");
 
-            // Add 3 PixelSprites to the GamePanel
-            // Courtesy of Veronica Choulga
-            panel.addSprite(new PixelSprite("yellow_ducky.png", 200, 200));
-            panel.addSprite(new PixelSprite("horse_ducky.png", 400, 400));
-            panel.addSprite(new PixelSprite("train_character.png", 400, 100));
+            // The GamePanel only renders; all rules live in the backend state
+            GamePanel panel = new GamePanel(state);
 
             // Set up the frame parameters and make visible
             frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-            frame.setSize(800, 600);
+            frame.setSize(FRAME_SIZE, FRAME_SIZE);
             frame.setLocationRelativeTo(null);
             frame.add(panel);
             frame.setVisible(true);
         });
     }
 }
-

@@ -1,5 +1,5 @@
 James Reed
-Extra Feature - Traversal Portals. Portals will be randomly placed around the grids, when a snakes head enteres one, it will appear out of another portal randomly, The portal it entered will then disappear and be replaced with another portal in a new location.
+Extra Feature - Traversal Portals. Portals will be randomly placed around the grid, when a snake's head enters one, it will appear out of another randomly selected portal, The portal it entered will then disappear and be replaced with another portal in a new location. The portals will add a unique twist to the game that will make every round different due to the random locations of the portals. Additionally the portals require quicker reactions as the user doesn't know what portal they will come out of. This adds complexity in terms of generating and deleting portals (the number of portals remain constant) while the user is playing and teleporting the snake. I plan on testing this feature both visually (through seeing the portal, appear, disappear and showing the snake travel) and through JUnit testing to ensure that the portals do not appear on occupied or invalid tiles. 
 
 
 ## Decomposition
