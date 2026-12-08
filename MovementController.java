@@ -10,8 +10,10 @@
  *    one tile per tick (continuous) until stopped (see {@link #stop()}).
  *  - The character can only turn left or right, never a 180-degree reversal
  *    (delegated to {@link SnakeCharacter#turn(Direction)}).
- *  - The character cannot leave the grid: a step whose next head would fall
- *    outside the board is blocked instead of performed.
+ *  - The character cannot leave the grid: if a step would move its head outside
+ *    the board, the character is reset to its original size, position, and
+ *    facing direction, and movement stops so it stays idle until the next
+ *    arrow-key press. (This is a stand-in for a future death screen.)
  *  - Speed is adjustable via the tick interval so callers can tune how many
  *    milliseconds elapse between automatic steps.
  *
@@ -91,19 +93,27 @@ public class MovementController {
     }
 
     /**
-     * Advances the simulation by exactly one step if the character is running
-     * and the step stays on the grid. This is what the GUI timer calls at a
-     * fixed rate to produce continuous, tile-by-tile movement.
+     * Advances the simulation by exactly one step if the character is running.
+     * This is what the GUI timer calls at a fixed rate to produce continuous,
+     * tile-by-tile movement.
      *
-     * @return true if the character actually moved on this tick
+     * Wall collision: when the next step would move the head outside the grid,
+     * the character is reset to its original size, position, and facing
+     * direction and movement is stopped, so it remains idle until the next
+     * arrow-key press. The reset is performed regardless of which wall was hit.
+     *
+     * @return true if the character actually moved on this tick (false when
+     *         idle or when this tick triggered a wall-collision reset)
      */
     public boolean tick() {
         if (!running) {
             return false;
         }
         SnakeCharacter character = state.getCharacter();
-        // Wall blocking: do not move if the next head would leave the grid.
+        // Wall collision: put the character back to its start and stop moving.
         if (!state.isWithinBounds(character.peekNextHead())) {
+            character.reset();
+            running = false;
             return false;
         }
         character.advance();

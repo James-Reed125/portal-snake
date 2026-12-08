@@ -35,8 +35,8 @@ public class SnakeCharacter {
 
     // Ordered tiles occupied by the character; index 0 is the head
     private final List<Coord> segments;
-    // Number of tiles the character spans
-    private final int length;
+    // Number of tiles the character spans (mutable so reset can restore size)
+    private int length;
     // Current facing direction
     private Direction direction;
 
@@ -163,5 +163,23 @@ public class SnakeCharacter {
         }
         // Then move the head forward one tile in the facing direction.
         segments.set(0, peekNextHead());
+    }
+
+    /**
+     * Restores the character to its original starting configuration: default
+     * length, head at ({@value #DEFAULT_HEAD_X},{@value #DEFAULT_HEAD_Y}),
+     * facing {@link #DEFAULT_DIRECTION}. Used when the character must be put
+     * back to its initial state (for example after hitting a wall). The reset
+     * is independent of where the character currently is or which way it faces.
+     */
+    public void reset() {
+        this.length = DEFAULT_LENGTH;
+        this.direction = DEFAULT_DIRECTION;
+        // Rebuild the default body and copy it into the existing (final) list
+        // so any external unmodifiable views stay backed by this same list.
+        List<Coord> fresh = buildBody(
+                new Coord(DEFAULT_HEAD_X, DEFAULT_HEAD_Y), length, direction);
+        segments.clear();
+        segments.addAll(fresh);
     }
 }
