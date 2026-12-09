@@ -1,3 +1,5 @@
+import java.util.Random;
+
 /**
  * MovementController class
  * Pure backend engine that applies the movement rules to a {@link GameState}.
@@ -48,6 +50,12 @@ public class MovementController {
     private int tickIntervalMillis;
     // Remaining boost time in ms; 0 (or less) means no active boost
     private int boostRemainingMillis;
+    // Milliseconds between monster steps (adjustable; independent of the snake)
+    private int monsterTickIntervalMillis;
+    // Accumulated simulated time charged toward the monster's next step
+    private int monsterElapsedMillis;
+    // Source of randomness for choosing the monster's respawn tile
+    private final Random monsterRandom;
 
     /**
      * Creates a controller for the given state, initially idle.
@@ -62,6 +70,9 @@ public class MovementController {
         this.state = state;
         this.running = false;
         this.tickIntervalMillis = DEFAULT_TICK_INTERVAL_MILLIS;
+        this.monsterTickIntervalMillis = Monster.DEFAULT_MONSTER_TICK_MILLIS;
+        this.monsterElapsedMillis = 0;
+        this.monsterRandom = new Random();
     }
 
     /** @return the game state this controller drives */
@@ -112,6 +123,22 @@ public class MovementController {
         this.tickIntervalMillis = Math.max(MIN_TICK_INTERVAL_MILLIS, millis);
     }
 
+    /** @return the base number of milliseconds between monster steps */
+    public int getMonsterTickIntervalMillis() {
+        return monsterTickIntervalMillis;
+    }
+
+    /**
+     * Adjusts the monster's speed. The monster's cadence is tracked in simulated
+     * time independently of the snake, so changing the snake's speed or triggering
+     * a pineapple boost never alters how fast the monster patrols.
+     *
+     * @param millis desired milliseconds between monster steps
+     */
+    public void setMonsterTickIntervalMillis(int millis) {
+        this.monsterTickIntervalMillis = Math.max(MIN_TICK_INTERVAL_MILLIS, millis);
+    }
+
     /**
      * Handles an arrow-key press. The press is applied as a turn (left/right
      * only; 180-degree reversals are ignored) and, on the very first press,
@@ -154,8 +181,15 @@ public class MovementController {
      * {@value #BOOST_DURATION_MILLIS} ms double-speed boost and re-spawns the
      * pineapple elsewhere.
      *
+     * Monster: when a {@link Monster} is present, it first patrols its fixed
+     * square route according to its own independent speed (its step cadence is
+     * unaffected by the snake's speed or a pineapple boost). If the monster then
+     * touches any tile of the snake, the same full reset as a wall/self collision
+     * is applied, after which the monster selects a new random valid spawn tile.
+     *
      * @return true if the character actually moved on this tick (false when
-     *         idle or when this tick triggered a wall- or self-collision reset)
+     *         idle or when this tick triggered a wall-, self-, or monster-collision
+     *         reset)
      */
     public boolean tick() {
         if (!running) {
@@ -185,8 +219,29 @@ public class MovementController {
             boostRemainingMillis = BOOST_DURATION_MILLIS;
         }
         // Charge this step's elapsed (effective) time against any active boost.
+        // The same real-time interval is charged to the monster's accumulator, so
+        // the monster keeps a steady pace regardless of the snake's speed or boost.
+        int elapsed = getEffectiveTickIntervalMillis();
         if (boostRemainingMillis > 0) {
-            boostRemainingMillis -= getEffectiveTickIntervalMillis();
+            boostRemainingMillis -= elapsed;
+        }
+        // Update the optional patrolling monster and test for a lethal touch.
+        Monster monster = state.getMonster();
+        if (monster != null) {
+            monsterElapsedMillis += elapsed;
+            // The monster's square route is constant; it steps whenever enough
+            // simulated time has passed. Subtracting (not zeroing) preserves the
+            // remainder so long-term cadence stays accurate.
+            while (monsterElapsedMillis >= monsterTickIntervalMillis) {
+                monsterElapsedMillis -= monsterTickIntervalMillis;
+                monster.advance();
+            }
+            // Touching any part of the snake (head or body) is lethal: the same
+            // full reset as a wall/self collision, plus a fresh monster spawn.
+            if (character.occupies(monster.getPosition())) {
+                triggerDeathReset();
+                return false;
+            }
         }
         return true;
     }
@@ -201,15 +256,26 @@ public class MovementController {
     }
 
     /*
-     * Shared handling for a fatal collision (wall or self): restores the
-     * character to its starting configuration, clears the apples-consumed
+     * Shared handling for a fatal collision (wall, self, or monster): restores
+     * the character to its starting configuration, clears the apples-consumed
      * counter and food layout, cancels any active speed boost, and stops
      * continuous movement so the game idles until the next arrow-key press.
+     * When a monster is in play it also selects a new random valid spawn tile
+     * along its fixed patrol route and resets its step accumulator.
      */
     private void triggerDeathReset() {
-        state.getCharacter().reset();
-        state.getFood().reset();
+        SnakeCharacter character = state.getCharacter();
+        FoodBoard food = state.getFood();
+        character.reset();
+        food.reset();
         boostRemainingMillis = 0;
         running = false;
+        Monster monster = state.getMonster();
+        if (monster != null) {
+            // Respawn measured from the just-reset snake and freshly scattered
+            // food so the new tile honors all spawn restrictions.
+            monster.respawn(character, food, monsterRandom);
+            monsterElapsedMillis = 0;
+        }
     }
 }

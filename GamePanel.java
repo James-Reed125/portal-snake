@@ -41,6 +41,9 @@ class GamePanel extends JPanel {
     private static final Color APPLE_COLOR = Color.decode("#e23b3b");
     private static final Color PINEAPPLE_COLOR = Color.decode("#f4d03f");
 
+    // The patrolling opponent is rendered blue (placeholder fill for now).
+    private static final Color MONSTER_COLOR = Color.decode("#2f6fd0");
+
     // HUD text colors for the apples-consumed counter.
     private static final Color TEXT_COLOR = Color.WHITE;
     private static final Color TEXT_SHADOW_COLOR = new Color(0, 0, 0, 160);
@@ -142,6 +145,7 @@ class GamePanel extends JPanel {
 
         drawGrid(g2, originX, originY, cellSize);
         drawFood(g2, originX, originY, cellSize);
+        drawMonster(g2, originX, originY, cellSize);
         drawCharacter(g2, originX, originY, cellSize);
         drawCounter(g2);
     }
@@ -183,6 +187,27 @@ class GamePanel extends JPanel {
         int px = originX + pine.getX() * cellSize + inset;
         int py = originY + pine.getY() * cellSize + inset;
         g2.fillRect(px, py, size, size);
+    }
+
+    /*
+     * Draws the patrolling monster (if present) as a blue diamond inset from
+     * the tile edges so it looks distinct from the square snake tiles.
+     */
+    private void drawMonster(Graphics2D g2, int originX, int originY, int cellSize) {
+        Monster monster = state.getMonster();
+        if (monster == null) {
+            return;
+        }
+        Coord c = monster.getPosition();
+        int inset = Math.max(1, cellSize / 5);
+        int cx = originX + c.getX() * cellSize + cellSize / 2;
+        int cy = originY + c.getY() * cellSize + cellSize / 2;
+        int r = cellSize / 2 - inset;
+        // Diamond shape (rotated square) centered in the tile.
+        int[] xPoints = {cx, cx + r, cx, cx - r};
+        int[] yPoints = {cy - r, cy, cy + r, cy};
+        g2.setColor(MONSTER_COLOR);
+        g2.fillPolygon(xPoints, yPoints, 4);
     }
 
     /*

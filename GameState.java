@@ -25,6 +25,9 @@ public class GameState {
     private final SnakeCharacter character;
     // The apples and pineapple scattered across the grid
     private final FoodBoard food;
+    // The optional patrolling opponent. Null when no monster is in play so the
+    // existing tests (which never add one) keep their original behavior.
+    private Monster monster;
 
     /**
      * Creates the default game state: a 15x15 grid with the starting character
@@ -85,6 +88,21 @@ public class GameState {
     /** @return the board of apples and the pineapple */
     public FoodBoard getFood() {
         return food;
+    }
+
+    /** @return the patrolling monster, or null when no monster is in play */
+    public Monster getMonster() {
+        return monster;
+    }
+
+    /**
+     * Installs (or removes) the patrolling monster on the board. Passing null
+     * disables the opponent.
+     *
+     * @param monster the monster to place, or null for none
+     */
+    public void setMonster(Monster monster) {
+        this.monster = monster;
     }
 
     /**

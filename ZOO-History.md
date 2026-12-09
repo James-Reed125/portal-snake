@@ -126,3 +126,120 @@ Prompt 2: "Edit Main.java and GamePanel.java or make/edit any other files of you
     Verification: project compiles cleanly (javac exit 0) and a headless backend test confirmed all rules — start-on-first-key, one-tile body-follow movement, 180° rejection, perpendicular turns, and wall clamping (never leaves grid). Temporary test file was removed.
 
     To run: javac *.java && java Main, then use the arrow keys to start moving.
+
+---
+Prompt 3: "I want you to implement the feature that if the snake attempts to move outside the grid then the game resets to the orginial position with the snake not moving until a valid arrow key is pressed. The snake should be rest to its orginal size, position and facing direction regardless of where it collided with the wall. This will later be adjusted to a death screen but for not just set it back to  its original position. keep collision and snake reseting seperate from the GUI for later testing."
+
+Diff +118 -9
+
+
+
+    I've implemented the wall-collision reset feature entirely in the backend, keeping it separate from the GUI as requested.
+
+    ## Changes
+
+    **[`SnakeCharacter.reset()`](SnakeCharacter.java:169)** — Restores the character to its original configuration (default length, head at `(4,8)`, facing `RIGHT`) regardless of its current position, size, or facing direction. It rebuilds the body in place (the `segments` list is `final`, so external unmodifiable views remain valid). The `length` field was changed from `final` to mutable to support this.
+
+    **[`MovementController.tick()`](MovementController.java:100)** — Replaced the old wall-*blocking* rule with the wall-*reset* policy: when the next step would put the head outside the grid, it calls `character.reset()` and sets `running = false`. The class javadoc was updated to document the new behavior and note it's a stand-in for a future death screen.
+
+    ## Why the GUI was untouched
+    [`GamePanel`](GamePanel.java:53) already runs a `tick()` → `repaint()` loop, so the reset state renders automatically. Because `running` becomes `false`, the snake stays idle, and the existing [`onKeyPress`](MovementController.java:83) restarts movement on the next valid arrow key. No collision or reset logic lives in the GUI, preserving the backend/frontend split for later testing.
+
+    ## Verification
+    All sources compile cleanly (`javac`, exit 0). I ran a temporary headless test (no Swing) driving the controller into both the right and top walls, which confirmed all 15 checks passed:
+    - Snake resets to head `(4,8)`, direction `RIGHT`, default length, correct body segments.
+    - Movement stops and the snake stays idle after reset.
+    - A subsequent arrow key restarts continuous movement.
+    - Reset works identically for different walls.
+
+    The temporary test file was removed afterward to keep the workspace clean.
+
+    To later add a death screen, you can hook into the `!state.isWithinBounds(...)` branch in `tick()` — the reset policy is isolated to that single spot in the backend.   
+
+    Implemented the wall-collision reset feature entirely in the backend, separate from the GUI as requested.
+
+    Changes:
+    - [`SnakeCharacter.reset()`](SnakeCharacter.java:169): Restores the character to its original configuration — default length, head at (4,8), facing RIGHT — regardless of where it currently is or which wall it hit. The `length` field was changed from `final` to mutable to support this, and the body is rebuilt in place so external unmodifiable segment views stay valid.
+    - [`MovementController.tick()`](MovementController.java:100): Replaced the old wall-blocking rule with the reset policy. When the next step would move the head outside the grid, it calls `character.reset()` and sets `running = false`, so the snake stays idle until the next valid arrow key (which restarts movement via `onKeyPress`). Class javadoc updated and noted as a stand-in for a future death screen.
+
+    Why the GUI was untouched:
+    [`GamePanel`](GamePanel.java:53) already runs a `tick()` → `repaint()` loop, so the reset state renders automatically. Because `running` becomes false, the snake idles, and existing key handling restarts it. No collision or reset logic lives in the GUI, preserving the backend/frontend split for later testing.
+
+    Verification:
+    All sources compile cleanly (javac, exit 0). A temporary headless test (no Swing) drove the controller into both the right and top walls and passed all 15 checks: reset to head (4,8), direction RIGHT, default length and correct body segments; movement stops and stays idle after reset; a new arrow key restarts continuous movement; reset behaves identically for different walls. The temporary test file was removed afterward to keep the workspace clean.
+
+    To later add a death screen, hook into the single `!state.isWithinBounds(...)` branch in `tick()` — the reset policy is isolated there in the backend.
+
+
+___
+Prompt 4: "I want you to add some objects now. (I will implement images for them later). Two apples will be on the grid at all times in randomly placed locations. when the head of the snake goes on the grid tile with an apple, the apple disappears and reaappears in another grid location. A count for apples consumed increments by 1. This counter is always displayed on screen. Additionally, a pinapple will be placed at a random location. When the head of the snake is on the same grid queare, the speed of the snake doubles for 5 seconds. a new pinapple appears on the grid aswell. The apple or pinapple should never spawn on a tile that already contains any part of the snake or another apple or pinapple. Hitting a wall should reset the apples consumed counter. Keep everything added independent of the GUI for JUnit testing. For now, make the snake purple, the apples red and the pinapple yellow"
+
+
+
+    I now understand the architecture: a pure backend (`GameState`, `SnakeCharacter`, `MovementController`, `Coord`, `Direction`) with a Swing frontend (`GamePanel`, `Main`). I'll add a testable `FoodBoard` backend and wire consumption, the apple counter, the 5-second speed boost, and wall-reset into `MovementController`/`GameState`, then render (purple snake, red apples, yellow pineapple, counter) in `GamePanel`. Let me set up tracking and find the JUnit setup.
+
+
+    I now understand the architecture: a pure backend (`GameState`, `SnakeCharacter`, `MovementController`, `Coord`, `Direction`) with a Swing frontend (`GamePanel`, `Main`). I'll add a testable `FoodBoard` backend and wire consumption, the apple counter, the 5-second speed boost, and wall-reset into `MovementController`/`GameState`, then render (purple snake, red apples, yellow pineapple, counter) in `GamePanel`. Let me set up tracking and find the JUnit setup.
+
+
+    All the production code compiled and the original `GameStateTest` still passes. The 5 failures are a logic inversion in my **test helper** (not the game code): `all.add(pineapple)` returns `true` when the tile is fresh/non-overlapping, but I wrapped it in `assertFalse`, so the passing case failed. I'll fix the helper's assertion.
+
+
+    All 9 tests pass (the 3 original GameStateTest tests plus 6 new FoodBoardTest tests), and the entire project — backend and GUI — compiles cleanly. Let me record this feature in DECISIONS.md following the project's established entry-log convention, using accurate line counts from git.
+
+    true
+    --- tracked diff stat ---
+    GamePanel.java          | 88 ++++++++++++++++++++++++++++++++++++++++++-------
+    GameState.java          | 36 +++++++++++++++++---
+    MovementController.java | 76 +++++++++++++++++++++++++++++++++++-------
+    3 files changed, 174 insertions(+), 26 deletions(-)
+    --- untracked new file line counts ---
+        248 FoodBoard.java
+        230 FoodBoardTest.java
+        478 total
+
+---
+Prompt 5: Diff +31 -8 "Please implement the feature that has the snake grow 1 tile in length everytime it consumes an apple. The added length should be added to the back of the snake. A wall collision restes the snakes size aswell as the other things you have already implemented. Dont modify existing features. This feature should be implemented independent of the GUI for future testing. Do not modify any existing JUnit tests"
+
+    Plan:
+
+    Add grow() to SnakeCharacter that appends a duplicate of the current tail tile and bumps length. On the next advance() the body shifts forward and the new tile takes the old tail's position — the standard, bounds-safe way to lengthen the snake.
+    In MovementController.tick(), call character.grow() when food.eatApple(head) returns true.
+    Wall-collision reset already calls character.reset(), which restores DEFAULT_LENGTH — so size resets for free, no GUI changes required.
+    
+    Implemented snake growth on apple consumption entirely in the backend, no GUI or existing-feature changes.
+
+    Changes made:
+
+    1. [`SnakeCharacter.grow()`](SnakeCharacter.java:168) — new method that increments `length` and appends a copy of the current tail tile to `segments`. Appending a duplicate of the existing tail is the standard lengthening technique: the new tile is always on-grid (it reuses a valid position), and on the next [`advance()`](SnakeCharacter.java:158) the body slides forward so the extra tile settles at the back. This is why it's "added to the back of the snake."
+
+    2. [`MovementController.tick()`](MovementController.java:162) — after a successful advance, when [`food.eatApple(head)`](FoodBoard.java:153) returns `true` the controller now calls `character.grow()`. Apple-eating semantics (counter + 1, re-spawn) are unchanged; growth is purely additive.
+
+    Wall-collision reset already calls [`character.reset()`](SnakeCharacter.java:175), which restores `DEFAULT_LENGTH` and rebuilds the default body — so the size reset required by the spec happens for free alongside the existing position/direction/food/boost resets.
+
+    Independence from GUI: [`GamePanel.paintComponent`](GamePanel.java:194) already iterates `character.getSegments()` and colors head-vs-body, so the new tail tile renders automatically with no GUI edits.
+
+    Verification (without touching any existing JUnit test):
+    - Full existing suite passes: GameStateTest (3/3) and FoodBoardTest (6/6) = 9/9 green.
+    - A throwaway standalone [`_tmp_Verify.java`](_tmp_Verify.java) drives the backend only and confirms: length 2→3 after one apple, length held at 3 on a plain step with correct head/body/tail positions, and length + head restored to default (2, (4,8)) after a wall collision. All checks passed.
+
+---
+
+Prompt 6:  Diff +54 -9 "I need you to implement collision with the snakes head an dits own body. If the snake runs into its own head, it dies just as it would if it ran into a wall(meaning a full reset). You can use the existing wall collision if that makes it easier. The snake is allowed to move onto a tile currently occupied by the end of its tail if the tail would move away during the same movement. Keep this collision detection independent of the GUI. Do not modify previously written JUnit tests."
+
+    Implemented head-vs-body self-collision entirely in the backend, reusing the existing wall-collision reset path.
+
+    Changes:
+
+    1. [`SnakeCharacter.collidesWithBody(Coord)`](SnakeCharacter.java:121) — new pure-logic method that returns `true` when a projected head position lands on a body segment. It deliberately skips the final (tail) segment, because [`advance()`](SnakeCharacter.java:161) slides the tail off that tile during the same step, so moving onto the tail tile is allowed. (This also stays correct after a `grow()`, where the tail coordinate is duplicated: the duplicate at the second-to-last index still reports a collision.)
+
+    2. [`MovementController.tick()`](MovementController.java:160) — after the existing bounds check, it now checks `character.collidesWithBody(character.peekNextHead())`. A hit triggers a reset identical to a wall collision (full character reset, food reset, boost cancelled, movement stopped until the next key press). Both the wall and self paths now call a shared [`triggerDeathReset()`](MovementController.java:209) helper, so the "dies just as it would running into a wall (full reset)" requirement is literally the same code.
+
+    Design notes:
+    - Kept independent of the GUI: all logic lives in `SnakeCharacter` and `MovementController`; `GamePanel` was not touched and needs no changes since it only forwards keys and repaints.
+    - Updated the class/method Javadoc in `MovementController` to document the new rule.
+    - No existing JUnit tests were modified.
+
+    Verification:
+    - A temporary standalone backend verifier confirmed: mid-body/head tiles collide, the tail tile does not, a length-5 snake that loops into a non-tail segment fully resets (head to (4,8), length to default, apple counter cleared, movement stopped), and a length-4 snake entering its own vacating tail tile keeps running. It then removed the temp file.
+    - Recompiled the project and ran the existing JUnit suite: all 9 tests in `GameStateTest` and `FoodBoardTest` pass, so there are no regressions.

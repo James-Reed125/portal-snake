@@ -52,3 +52,11 @@ Result: ACCEPTED Diff +118 -9
 Verified By: java Main.java , The snake's collision with the wall seemed consistant with the snake always being reset back to the same original position. Tested with testTopAndSideWallCollisionsReset() , testResetRestoresBodyAndPosition() and testSnakeStaysStationaryAfterCollision() in the GameStateTest class  to confirm that the snakes collision with the walls was correct, the snake reset back to its original position after the collision and that the snake stayed stationary after the collision. All three JUnit tests passed
 
 Went Wrong: Nothing
+
+### Entry 4 - Add Moving monster with set pattern
+Prompt: "Now I want you to create a moving opponent. You can make thi oppnent blue for now. The compnent should move in a set square pattern. Give it its own speed that is slightly slower to the snake and independent of the snakes speed. Its square pattern is constant with every game but it can spawn anywhere on that grid as long as it is further than 3 squares from the snake and does not spawn on a apple or pinapple. if the opponent touches any part of the snake the snake dies. Reuse your existing collision reset mechanism and restore the monster to its starting position. The monstor must stay within the grade. Keep monster movement and collision logic independent of Swing. Do not modify previously written JUnit tests."
+
+Result: Initially ACCEPTED Diff +387 -177 then reverted.
+    The result did not include the fixed square pattern that i mentioned but rather a different one every game. I added the following prompt to fix it. 
+
+Prompt: "I want the patrol to be a fixed square with the 4 corners being (3,3) , (12,3), (12,12), (3,12). The monstor randomly spawns on the perimeter but the patrol route stays constand indepedent of the spawn location. Every time the snake dies, the monster selects a new valid random starting position along that route. All previous spawning rstrictions still apply. and existing JUnit tests must remain unchanged."

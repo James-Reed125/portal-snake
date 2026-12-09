@@ -30,6 +30,14 @@ public class Main {
             // Initialize the backend game state (15x15 grid, starting character)
             GameState state = new GameState();
 
+            // Place the patrolling monster on a random valid tile of its fixed
+            // square route. Spawning happens after the food is scattered so the
+            // chosen tile avoids both the snake (by the required distance) and
+            // any apple/pineapple.
+            Monster monster = Monster.spawnRandom(
+                    state.getCharacter(), state.getFood(), new java.util.Random());
+            state.setMonster(monster);
+
             // The backend engine owns all movement rules; the panel just feeds
             // it key events and repaints on its ticks.
             MovementController controller = new MovementController(state);
