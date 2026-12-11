@@ -49,6 +49,11 @@ public class Main {
             // Initialize the backend game state (15x15 grid, starting character)
             GameState state = new GameState();
 
+            // Create and install the portal manager on the shared state.
+            // Portals are spawned by MovementController on restart/levelUp/death.
+            PortalManager portals = new PortalManager();
+            state.setPortals(portals);
+
             // Place the patrolling monster on a random valid tile of its fixed
             // square route. Spawning happens after the food is scattered so the
             // chosen tile avoids both the snake (by the required distance) and

@@ -182,6 +182,19 @@ public class SnakeCharacter {
     }
 
     /**
+     * Directly overwrites the tile at the given segment index. Used by the
+     * portal teleportation logic to move a body segment to the exit portal's
+     * coordinate when that segment reaches the entry portal.
+     *
+     * @param index   the segment index (0 = head, last = tail)
+     * @param position the new coordinate for that segment
+     * @throws IndexOutOfBoundsException if index is out of range
+     */
+    public void setSegment(int index, Coord position) {
+        segments.set(index, position);
+    }
+
+    /**
      * Advances the character exactly one tile in its facing direction. The head
      * steps forward and every body tile slides onto the position of the tile
      * directly in front of it, so the body follows the head's movement.

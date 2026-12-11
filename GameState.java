@@ -35,6 +35,9 @@ public class GameState {
     // The optional chasing opponent. Null when no dynamic monster is in play so
     // the existing tests (which never add one) keep their original behavior.
     private DynamicMonster dynamicMonster;
+    // The three teleport portals. Null until spawned so existing tests that
+    // never install one keep their original behavior.
+    private PortalManager portals;
 
     /**
      * Creates the default game state: a 15x15 grid with the starting character
@@ -155,6 +158,21 @@ public class GameState {
      */
     public void setDynamicMonster(DynamicMonster dynamicMonster) {
         this.dynamicMonster = dynamicMonster;
+    }
+
+    /** @return the portal manager, or null when no portals are in play */
+    public PortalManager getPortals() {
+        return portals;
+    }
+
+    /**
+     * Installs (or removes) the portal manager on the board. Passing null
+     * disables portals.
+     *
+     * @param portals the portal manager to place, or null for none
+     */
+    public void setPortals(PortalManager portals) {
+        this.portals = portals;
     }
 
     /**

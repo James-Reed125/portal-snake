@@ -1,4 +1,6 @@
+import java.util.HashSet;
 import java.util.Random;
+import java.util.Set;
 
 /**
  * MovementController class
@@ -265,6 +267,22 @@ public class MovementController {
             return false;
         }
         character.advance();
+        // Portal teleportation: if the head landed on a portal, move it to a
+        // randomly chosen other portal. Only the head triggers teleportation;
+        // body segments passing over portals have no effect. The body follows
+        // the head one tile per tick via the standard advance() mechanism on
+        // subsequent ticks, so it "emerges" from the exit portal gradually.
+        // The exit portal cannot re-trigger because the head moves away from
+        // it on the very next advance (the check runs on the NEW head position
+        // after advance, not the position the head was teleported to).
+        PortalManager portals = state.getPortals();
+        if (portals != null && portals.isSpawned()) {
+            int entryIdx = portals.getPortalIndex(character.getHead());
+            if (entryIdx >= 0) {
+                int exitIdx = portals.randomOtherPortal(entryIdx);
+                character.setSegment(0, portals.getPortal(exitIdx));
+            }
+        }
         // Resolve food under the snake's new head.
         Coord head = character.getHead();
         // Eating an apple grows the character by one tile at its back and, when it
@@ -458,6 +476,9 @@ public class MovementController {
         monsterElapsedMillis = 0;
         dynamicElapsedMillis = 0;
         boostRemainingMillis = 0;
+
+        // Spawn fresh portals for the new grid.
+        spawnPortals();
     }
 
     /**
@@ -496,6 +517,9 @@ public class MovementController {
 
         FoodBoard food = new FoodBoard(state.getGridSize(), character);
         state.setFood(food);
+
+        // Spawn fresh portals for the new run.
+        spawnPortals();
 
         // Default (constructor-equivalent) monster placement, mirroring Main's
         // initial 3-arg patroller and 5-arg chaser spawns.
@@ -562,6 +586,7 @@ public class MovementController {
         FoodBoard food = state.getFood();
         character.reset();
         food.reset();
+        spawnPortals();
         boostRemainingMillis = 0;
         running = false;
         status = Status.LOST;
@@ -580,5 +605,22 @@ public class MovementController {
             dynamic.respawn(character, food, monster, dynamicMonsterRandom);
             dynamicElapsedMillis = 0;
         }
+    }
+
+    /*
+     * Spawns three new portals on the current grid, avoiding all snake segments
+     * and food tiles. Does nothing if no PortalManager is installed on the state.
+     */
+    private void spawnPortals() {
+        PortalManager portals = state.getPortals();
+        if (portals == null) {
+            return;
+        }
+        SnakeCharacter character = state.getCharacter();
+        FoodBoard food = state.getFood();
+        Set<Coord> blocked = new HashSet<>(character.getSegments());
+        blocked.addAll(food.getApples());
+        blocked.add(food.getPineapple());
+        portals.spawn(state.getGridSize(), blocked);
     }
 }

@@ -71,6 +71,9 @@ class GamePanel extends JPanel {
     // The chasing (dynamic) opponent is rendered orange (placeholder fill).
     private static final Color DYNAMIC_MONSTER_COLOR = Color.decode("#e67e22");
 
+    // Portals are rendered brown (placeholder fill).
+    private static final Color PORTAL_COLOR = Color.decode("#8B4513");
+
     // HUD text colors for the apples-consumed counter.
     private static final Color TEXT_COLOR = Color.WHITE;
     private static final Color TEXT_SHADOW_COLOR = new Color(0, 0, 0, 160);
@@ -362,6 +365,7 @@ class GamePanel extends JPanel {
         int originY = (getHeight() - boardPixels) / 2;
 
         drawGrid(g2, originX, originY, cellSize);
+        drawPortals(g2, originX, originY, cellSize);
         drawFood(g2, originX, originY, cellSize);
         drawMonster(g2, originX, originY, cellSize);
         drawDynamicMonster(g2, originX, originY, cellSize);
@@ -389,6 +393,22 @@ class GamePanel extends JPanel {
         g2.drawString(text, x + 1, y + 1);
         g2.setColor(TEXT_COLOR);
         g2.drawString(text, x, y);
+    }
+
+    /*
+     * Draws the three teleport portals as brown squares on their tiles.
+     */
+    private void drawPortals(Graphics2D g2, int originX, int originY, int cellSize) {
+        PortalManager portals = state.getPortals();
+        if (portals == null || !portals.isSpawned()) {
+            return;
+        }
+        g2.setColor(PORTAL_COLOR);
+        for (Coord c : portals.getPortals()) {
+            int px = originX + c.getX() * cellSize;
+            int py = originY + c.getY() * cellSize;
+            g2.fillRect(px, py, cellSize, cellSize);
+        }
     }
 
     /*
