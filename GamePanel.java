@@ -1,6 +1,5 @@
 import javax.swing.*;
 import java.awt.*;
-import java.awt.event.KeyAdapter;
 import java.awt.event.KeyEvent;
 
 /**
@@ -16,8 +15,13 @@ import java.awt.event.KeyEvent;
  * ({@link MovementController}, {@link SnakeCharacter}, {@link GameState}),
  * keeping the GUI separate so the logic can be unit tested without rendering.
  *
+ * Gameplay is gated behind {@link #startGame()}: until the player leaves the
+ * title screen, the tick timer is stopped and the arrow keys are unbound, so
+ * the snake, monsters, and the elapsed timer all stay frozen. The elapsed
+ * clock starts when the snake first moves and resets whenever it dies.
+ *
  * @author Purdue CS
- * @version December 7, 2026
+ * @version December 10, 2026
  */
 class GamePanel extends JPanel {
     // The backend state to render
@@ -26,6 +30,13 @@ class GamePanel extends JPanel {
     private final MovementController controller;
     // Swing timer used purely as a scheduler that drives controller.tick()
     private final Timer tickTimer;
+    // True once the player has left the title screen (startGame() was called).
+    // Until then the tick timer is stopped and the arrow keys are unbound, so
+    // the snake, monsters, and elapsed clock all stay frozen behind the title.
+    private boolean started = false;
+    // System time (nanos) at which the CURRENT run's elapsed clock started, or 0
+    // when the clock is stopped/reset (idle, pre-start, or right after a death).
+    private long runStartNanos = 0L;
 
     // Two slightly different shades of green for the checkerboard
     private static final Color LIGHT_GREEN = Color.decode("#4c9a45");
@@ -43,6 +54,9 @@ class GamePanel extends JPanel {
 
     // The patrolling opponent is rendered blue (placeholder fill for now).
     private static final Color MONSTER_COLOR = Color.decode("#2f6fd0");
+
+    // The chasing (dynamic) opponent is rendered orange (placeholder fill).
+    private static final Color DYNAMIC_MONSTER_COLOR = Color.decode("#e67e22");
 
     // HUD text colors for the apples-consumed counter.
     private static final Color TEXT_COLOR = Color.WHITE;
@@ -68,15 +82,68 @@ class GamePanel extends JPanel {
         tickTimer = new Timer(controller.getEffectiveTickIntervalMillis(), e -> {
             controller.tick();
             ((Timer) e.getSource()).setDelay(controller.getEffectiveTickIntervalMillis());
+            // Re-evaluate the elapsed-clock start/stop after each tick so that a
+            // death (which stops the controller) resets the timer to 00:00.
+            updateClockState();
             repaint();
         });
-        tickTimer.start();
+        // NOTE: the tick timer is deliberately NOT started here and the arrow keys
+        // are NOT yet bound. Gameplay (snake, monsters, and the elapsed clock) must
+        // stay frozen until the player leaves the title screen via startGame().
+    }
 
-        // Route arrow keys to the backend controller.
-        addKeyListener(new KeyAdapter() {
+    /**
+     * Leaves the title screen and begins gameplay: installs the arrow-key
+     * bindings and starts the simulation tick timer. The snake still does not
+     * move until the first arrow-key press (the controller idles until then);
+     * this only makes the board live and the timer capable of running. Calling
+     * it more than once has no effect.
+     */
+    public void startGame() {
+        if (started) {
+            return;
+        }
+        started = true;
+        installKeyBindings();
+        tickTimer.start();
+        // Pull focus onto the board so the arrows respond immediately, even
+        // though focus was on the Start button a moment earlier.
+        requestFocusInWindow();
+    }
+
+    /*
+     * Binds the four arrow keys through the input/action maps (key bindings)
+     * instead of a raw KeyListener. Bindings registered on
+     * WHEN_IN_FOCUSED_WINDOW fire whenever this panel is showing in the focused
+     * window, so the arrows work the instant Start reveals the board -- even
+     * though keyboard focus was on the Start button moments earlier. They are
+     * installed only at game start, so the title screen keeps ignoring the
+     * arrow keys.
+     */
+    private void installKeyBindings() {
+        InputMap im = getInputMap(WHEN_IN_FOCUSED_WINDOW);
+        ActionMap am = getActionMap();
+        bindArrow(im, am, KeyEvent.VK_UP);
+        bindArrow(im, am, KeyEvent.VK_DOWN);
+        bindArrow(im, am, KeyEvent.VK_LEFT);
+        bindArrow(im, am, KeyEvent.VK_RIGHT);
+    }
+
+    /*
+     * Maps one arrow key code to the same handleKey path the old KeyListener
+     * used, guarded by 'started' so stray events can never run the game before
+     * the title screen is dismissed.
+     */
+    private void bindArrow(InputMap im, ActionMap am, int keyCode) {
+        final int code = keyCode;
+        String actionKey = "arrow-" + code;
+        im.put(KeyStroke.getKeyStroke(code, 0, false), actionKey);
+        am.put(actionKey, new AbstractAction() {
             @Override
-            public void keyPressed(KeyEvent e) {
-                handleKey(e.getKeyCode());
+            public void actionPerformed(java.awt.event.ActionEvent e) {
+                if (started) {
+                    handleKey(code);
+                }
             }
         });
     }
@@ -108,7 +175,9 @@ class GamePanel extends JPanel {
                 // Ignore non-arrow keys.
                 return;
         }
-        // Reflect any immediate turn/heading change without waiting for a tick.
+        // A key press may have started continuous movement; reflect the elapsed
+        // clock and any immediate turn/heading change without waiting for a tick.
+        updateClockState();
         repaint();
     }
 
@@ -119,6 +188,24 @@ class GamePanel extends JPanel {
      */
     public void syncSpeed() {
         tickTimer.setDelay(controller.getEffectiveTickIntervalMillis());
+    }
+
+    /*
+     * Keeps the elapsed clock aligned with the controller's running state:
+     *  - while the snake is moving, the clock runs, so make sure a start time is
+     *    recorded (starting it from 00:00 if the previous run ended);
+     *  - while the snake is idle (not yet started, or just after a death/reset),
+     *    the clock is cleared so it reads 00:00 and will restart fresh on the
+     *    next move.
+     */
+    private void updateClockState() {
+        if (started && controller.isRunning()) {
+            if (runStartNanos == 0L) {
+                runStartNanos = System.nanoTime();
+            }
+        } else {
+            runStartNanos = 0L;
+        }
     }
 
     /**
@@ -146,8 +233,10 @@ class GamePanel extends JPanel {
         drawGrid(g2, originX, originY, cellSize);
         drawFood(g2, originX, originY, cellSize);
         drawMonster(g2, originX, originY, cellSize);
+        drawDynamicMonster(g2, originX, originY, cellSize);
         drawCharacter(g2, originX, originY, cellSize);
         drawCounter(g2);
+        drawClock(g2);
     }
 
     /*
@@ -211,6 +300,28 @@ class GamePanel extends JPanel {
     }
 
     /*
+     * Draws the chasing (dynamic) monster (if present) as an orange triangle
+     * inset from the tile edges, visually distinct from the blue patrolling
+     * monster's diamond and the square snake/food tiles.
+     */
+    private void drawDynamicMonster(Graphics2D g2, int originX, int originY, int cellSize) {
+        DynamicMonster dynamic = state.getDynamicMonster();
+        if (dynamic == null) {
+            return;
+        }
+        Coord c = dynamic.getPosition();
+        int inset = Math.max(1, cellSize / 5);
+        int left = originX + c.getX() * cellSize + inset;
+        int top = originY + c.getY() * cellSize + inset;
+        int size = cellSize - 2 * inset;
+        // Upward-pointing triangle centered in the tile.
+        int[] xPoints = {left + size / 2, left + size, left};
+        int[] yPoints = {top, top + size, top + size};
+        g2.setColor(DYNAMIC_MONSTER_COLOR);
+        g2.fillPolygon(xPoints, yPoints, 3);
+    }
+
+    /*
      * Draws the character tiles. The head is colored differently from the
      * body so its two tiles are visually distinct.
      */
@@ -234,14 +345,35 @@ class GamePanel extends JPanel {
         if (controller.isBoosted()) {
             text = text + "   SPEED x2";
         }
+        drawHudChip(g2, text, 10, 10);
+    }
 
+    /*
+     * Draws the elapsed run timer in the top-right corner in MM:SS format. It
+     * reads 00:00 until the snake first moves and resets to 00:00 after every
+     * death, because {@link #runStartNanos} is cleared whenever the controller
+     * is not running.
+     */
+    private void drawClock(Graphics2D g2) {
+        String text = "Time " + formatElapsed();
+        FontMetrics fm = g2.getFontMetrics(getFont().deriveFont(Font.BOLD, 20f));
+        int margin = 10;
+        int x = getWidth() - margin - fm.stringWidth(text);
+        drawHudChip(g2, text, x, 10);
+    }
+
+    /*
+     * Renders a HUD string (used by both the counter and the clock) in the same
+     * bold style: a translucent rounded panel behind shadowed white text so it
+     * stays readable over the tiles. The font is derived to a fixed size before
+     * measuring, so the chip width matches the drawn text.
+     */
+    private void drawHudChip(Graphics2D g2, String text, int tx, int top) {
         Font font = getFont().deriveFont(Font.BOLD, 20f);
         g2.setFont(font);
         FontMetrics fm = g2.getFontMetrics();
-        int tx = 10;
-        int ty = 10 + fm.getAscent();
+        int ty = top + fm.getAscent();
 
-        // A translucent panel behind the text keeps it readable over the tiles.
         g2.setColor(TEXT_SHADOW_COLOR);
         g2.fillRoundRect(tx - 6, ty - fm.getAscent() - 4,
                 fm.stringWidth(text) + 12, fm.getHeight() + 8, 8, 8);
@@ -250,5 +382,20 @@ class GamePanel extends JPanel {
         g2.drawString(text, tx + 1, ty + 1);
         g2.setColor(TEXT_COLOR);
         g2.drawString(text, tx, ty);
+    }
+
+    /*
+     * Formats the current run's elapsed wall-clock time as MM:SS. Returns 00:00
+     * when the clock is stopped/reset (runStartNanos == 0).
+     */
+    private String formatElapsed() {
+        if (runStartNanos == 0L) {
+            return "00:00";
+        }
+        long elapsedMillis = (System.nanoTime() - runStartNanos) / 1_000_000L;
+        long totalSeconds = elapsedMillis / 1000L;
+        long minutes = totalSeconds / 60L;
+        long seconds = totalSeconds % 60L;
+        return String.format("%02d:%02d", minutes, seconds);
     }
 }

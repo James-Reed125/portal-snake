@@ -56,6 +56,13 @@ public class MovementController {
     private int monsterElapsedMillis;
     // Source of randomness for choosing the monster's respawn tile
     private final Random monsterRandom;
+    // Milliseconds between dynamic (chasing) monster steps (independent of the
+    // snake and the patrolling monster's cadence)
+    private int dynamicTickIntervalMillis;
+    // Accumulated simulated time charged toward the dynamic monster's next step
+    private int dynamicElapsedMillis;
+    // Source of randomness for choosing the dynamic monster's respawn tile
+    private final Random dynamicMonsterRandom;
 
     /**
      * Creates a controller for the given state, initially idle.
@@ -73,6 +80,9 @@ public class MovementController {
         this.monsterTickIntervalMillis = Monster.DEFAULT_MONSTER_TICK_MILLIS;
         this.monsterElapsedMillis = 0;
         this.monsterRandom = new Random();
+        this.dynamicTickIntervalMillis = DynamicMonster.DEFAULT_DYNAMIC_TICK_MILLIS;
+        this.dynamicElapsedMillis = 0;
+        this.dynamicMonsterRandom = new Random();
     }
 
     /** @return the game state this controller drives */
@@ -137,6 +147,22 @@ public class MovementController {
      */
     public void setMonsterTickIntervalMillis(int millis) {
         this.monsterTickIntervalMillis = Math.max(MIN_TICK_INTERVAL_MILLIS, millis);
+    }
+
+    /** @return the base number of milliseconds between dynamic monster steps */
+    public int getDynamicTickIntervalMillis() {
+        return dynamicTickIntervalMillis;
+    }
+
+    /**
+     * Adjusts the chasing (dynamic) monster's speed. Its cadence is tracked in
+     * simulated time independently of the snake and the patrolling monster, so
+     * neither the snake's speed nor a pineapple boost alters how fast it chases.
+     *
+     * @param millis desired milliseconds between dynamic monster steps
+     */
+    public void setDynamicTickIntervalMillis(int millis) {
+        this.dynamicTickIntervalMillis = Math.max(MIN_TICK_INTERVAL_MILLIS, millis);
     }
 
     /**
@@ -243,6 +269,27 @@ public class MovementController {
                 return false;
             }
         }
+        // Update the optional chasing (dynamic) monster and test for a lethal
+        // touch. Its cadence is tracked in simulated time independently of the
+        // snake, the boost, and the patrolling monster.
+        DynamicMonster dynamic = state.getDynamicMonster();
+        if (dynamic != null) {
+            dynamicElapsedMillis += elapsed;
+            // On every step the target is recomputed from the snake's CURRENT
+            // head and facing direction (three tiles ahead, clamped in-bounds).
+            // Subtracting (not zeroing) preserves the remainder so the long-term
+            // chase pace stays accurate.
+            while (dynamicElapsedMillis >= dynamicTickIntervalMillis) {
+                dynamicElapsedMillis -= dynamicTickIntervalMillis;
+                dynamic.advance(character.getHead(), character.getDirection());
+            }
+            // Touching any point of the snake is lethal: the same full reset,
+            // after which the dynamic monster selects a new random spawn tile.
+            if (character.occupies(dynamic.getPosition())) {
+                triggerDeathReset();
+                return false;
+            }
+        }
         return true;
     }
 
@@ -276,6 +323,13 @@ public class MovementController {
             // food so the new tile honors all spawn restrictions.
             monster.respawn(character, food, monsterRandom);
             monsterElapsedMillis = 0;
+        }
+        DynamicMonster dynamic = state.getDynamicMonster();
+        if (dynamic != null) {
+            // Respawn after the patrolling monster so the chosen tile also avoids
+            // the other monster's new position, plus the just-reset snake and food.
+            dynamic.respawn(character, food, monster, dynamicMonsterRandom);
+            dynamicElapsedMillis = 0;
         }
     }
 }

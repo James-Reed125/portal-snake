@@ -1,18 +1,32 @@
 import javax.swing.*;
+import java.awt.*;
 
 /**
  * Main class
  * Application entry point. It builds the backend {@link GameState} and hands
- * it to the frontend {@link GamePanel}. Keeping state construction here,
- * separate from rendering, preserves the backend/frontend split for tests.
+ * it to the frontend {@link GamePanel}, and presents a title screen first via a
+ * {@link CardLayout} so the menu and the board share ONE JFrame. Keeping state
+ * construction here, separate from rendering, preserves the backend/frontend
+ * split for tests.
+ *
+ * Flow: the app opens on the title card ({@link TitlePanel}). Clicking Start
+ * swaps to the game card and unpauses {@link GamePanel} (which begins the tick
+ * timer and binds the arrow keys); the snake then stays idle until the player's
+ * first arrow-key press, at which point the elapsed timer starts. Because both
+ * cards live in the same frame, the window is preserved across the transition
+ * and win/loss screens can be added as further cards later.
  *
  * @author Purdue CS
- * @version December 7, 2026
+ * @version December 10, 2026
  */
 public class Main {
 
     // Default window size, chosen so a 15x15 board renders comfortably
     private static final int FRAME_SIZE = 600;
+
+    // Card names for the two screens hosted by the shared frame.
+    private static final String TITLE_CARD = "title";
+    private static final String GAME_CARD = "game";
 
     // Main method for the program
     public static void main(String[] args) {
@@ -22,8 +36,8 @@ public class Main {
 
     /*
      * Declares the invokeLater()
-     * Builds the backend game state, then wires it to the Swing JFrame and
-     * GamePanel for rendering.
+     * Builds the backend game state, then wires it to the Swing JFrame that
+     * hosts the title screen and the game board as two cards of one layout.
      */
     private static void createGUI() {
         SwingUtilities.invokeLater(() -> {
@@ -38,6 +52,15 @@ public class Main {
                     state.getCharacter(), state.getFood(), new java.util.Random());
             state.setMonster(monster);
 
+            // Place the chasing (dynamic) monster on a random valid tile. It is
+            // spawned after the patrolling monster so its chosen tile also avoids
+            // the other monster, in addition to the snake (by the required
+            // distance) and every apple/pineapple.
+            DynamicMonster dynamicMonster = DynamicMonster.spawnRandom(
+                    state.getGridSize(), state.getCharacter(), state.getFood(),
+                    monster, new java.util.Random());
+            state.setDynamicMonster(dynamicMonster);
+
             // The backend engine owns all movement rules; the panel just feeds
             // it key events and repaints on its ticks.
             MovementController controller = new MovementController(state);
@@ -45,14 +68,29 @@ public class Main {
             // Initialize the JFrame
             JFrame frame = new JFrame("Portal Snake");
 
-            // The GamePanel only renders and schedules; rules stay in backend
+            // The GamePanel only renders and schedules; rules stay in backend.
+            // Its tick timer and key bindings stay dormant until startGame().
             GamePanel panel = new GamePanel(state, controller);
 
-            // Set up the frame parameters and make visible
+            // The title screen hands control back here when Start is pressed:
+            // reveal the board (same window) and unpause gameplay.
+            TitlePanel title = new TitlePanel(() -> {
+                CardLayout cards = (CardLayout) frame.getContentPane().getLayout();
+                cards.show(frame.getContentPane(), GAME_CARD);
+                panel.startGame();
+            });
+
+            // Host both screens in one content pane via CardLayout so switching
+            // never opens a new window.
+            JPanel root = new JPanel(new CardLayout());
+            root.add(title, TITLE_CARD);
+            root.add(panel, GAME_CARD);
+
+            // Set up the frame parameters and make visible, starting on the title
             frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
             frame.setSize(FRAME_SIZE, FRAME_SIZE);
             frame.setLocationRelativeTo(null);
-            frame.add(panel);
+            frame.setContentPane(root);
             frame.setVisible(true);
         });
     }

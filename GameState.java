@@ -28,6 +28,9 @@ public class GameState {
     // The optional patrolling opponent. Null when no monster is in play so the
     // existing tests (which never add one) keep their original behavior.
     private Monster monster;
+    // The optional chasing opponent. Null when no dynamic monster is in play so
+    // the existing tests (which never add one) keep their original behavior.
+    private DynamicMonster dynamicMonster;
 
     /**
      * Creates the default game state: a 15x15 grid with the starting character
@@ -103,6 +106,21 @@ public class GameState {
      */
     public void setMonster(Monster monster) {
         this.monster = monster;
+    }
+
+    /** @return the chasing dynamic monster, or null when none is in play */
+    public DynamicMonster getDynamicMonster() {
+        return dynamicMonster;
+    }
+
+    /**
+     * Installs (or removes) the chasing dynamic monster on the board. Passing
+     * null disables the opponent.
+     *
+     * @param dynamicMonster the dynamic monster to place, or null for none
+     */
+    public void setDynamicMonster(DynamicMonster dynamicMonster) {
+        this.dynamicMonster = dynamicMonster;
     }
 
     /**
