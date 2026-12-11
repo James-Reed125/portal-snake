@@ -243,3 +243,103 @@ Prompt 6:  Diff +54 -9 "I need you to implement collision with the snakes head a
     Verification:
     - A temporary standalone backend verifier confirmed: mid-body/head tiles collide, the tail tile does not, a length-5 snake that loops into a non-tail segment fully resets (head to (4,8), length to default, apple counter cleared, movement stopped), and a length-4 snake entering its own vacating tail tile keeps running. It then removed the temp file.
     - Recompiled the project and ran the existing JUnit suite: all 9 tests in `GameStateTest` and `FoodBoardTest` pass, so there are no regressions.
+
+
+---
+
+Prompt 7: Diff + 435"Create a new Dynamic Monster that targets three tiles ahead of the snake's head based on its current looking direcetion. Recalcalculate this target every time this monster moves. Make sure to handle cases where the predited target is outside of the grid. move one tile at a time, alwasy vertically or harizontally, never diagonal. Give it its own speed that is slower than the snakes moving speed. SPawn atelast 3 tiles away from the monster and never ontop of any fruit , the other monster or outside the grid. Select a new spawn location after every death. This monster should be orange. if it makes contact with any point of the snakes body then the snake dies and resets back to default. Keep logic seperate from the GUI. Do not odify existing movement or JUnit Tests."
+
+
+
+The new Dynamic Monster is implemented, integrated, and fully tested. All 27 JUnit tests pass — the 15 pre-existing tests (untouched) plus 12 new ones.
+
+    ## What was added
+
+    **`DynamicMonster.java`** (new, pure backend — no `java.awt`)
+    - **Target 3 tiles ahead of the head's facing direction**, recomputed on *every* move via [`predictedTarget(Coord, Direction)`](DynamicMonster.java:126).
+    - **Out-of-bounds handling**: the raw projected tile is clamped into `[0, gridSize-1]` on both axes, so a target aimed past a wall resolves to a legal tile; per-axis bounds guards also stop the monster from ever stepping off the grid.
+    - **One orthogonal tile per step** (never diagonal): it closes the larger Manhattan axis gap first with a deterministic tie-break on X ([`advance`](DynamicMonster.java:145)).
+    - **Its own slower speed**: `DEFAULT_DYNAMIC_TICK_MILLIS = 280` vs the snake's `200`, driven independently in the controller.
+    - **Spawn rules** ([`respawn`](DynamicMonster.java:223)): strictly >3 Chebyshev tiles from every snake segment, never on an apple/pineapple, never on the other (patrolling) monster, always inside the grid.
+
+    **`GameState.java`** — added a null-guarded `dynamicMonster` field with [`getDynamicMonster()`](GameState.java:110)/[`setDynamicMonster(...)`](GameState.java:119), mirroring the existing optional-monster pattern.
+
+    **`MovementController.java`** — added only new, isolated blocks: an independent cadence accumulator, the chase step + lethal-touch check inside [`tick()`](MovementController.java:194), and a respawn in [`triggerDeathReset()`](MovementController.java). Contact with **any** point of the snake triggers the shared full reset (snake back to default length/position/direction). No existing movement logic was changed, and the new code is fully null-guarded so behavior is identical when no dynamic monster is installed.
+
+    **`GamePanel.java`** — renders it as an **orange** triangle ([`drawDynamicMonster`](GamePanel.java:214)), distinct from the blue patrolling monster.
+
+    **`Main.java`** — spawns the dynamic monster after the patrolling one so its tile also avoids the other monster.
+
+    **`DynamicMonsterTest.java`** — new tests covering 3-ahead targeting for all directions, bounds clamping, single orthogonal step, axis priority, hold-on-target, never-leaves-grid over a full sweep, spawn rule enforcement, determinism, controller death/respawn integration, and that an absent dynamic monster leaves normal movement untouched. No existing test files were modified.
+
+    You can run it with `java -cp build Main` (after compiling the `.java` sources), or via your IDE's JUnit runner to see all 27 tests green.
+
+    The new Dynamic (chasing) Monster is fully implemented, integrated, and verified.
+
+    ## Summary of changes
+
+    **New backend model — `DynamicMonster.java`** (no `java.awt`, fully unit-testable):
+    - Hunts the tile **3 squares ahead of the snake's head along its current facing direction**, recomputed on **every** move ([`predictedTarget`](DynamicMonster.java:126) + [`advance`](DynamicMonster.java:145)).
+    - **Out-of-bounds handling**: the projected target is clamped into `[0, gridSize-1]` on both axes, and per-axis bounds guards keep the monster itself on the grid at all times.
+    - **One orthogonal tile per step, never diagonal** — closes the larger Manhattan axis gap first (deterministic tie-break on X).
+    - **Its own speed slower than the snake**: `DEFAULT_DYNAMIC_TICK_MILLIS = 280` vs the snake's 200.
+    - **Spawn rules** ([`respawn`](DynamicMonster.java:223)): strictly >3 Chebyshev tiles from every snake segment, never on an apple/pineapple, never on the other (patrolling) monster, always inside the grid; a new random valid tile is selected after every death.
+
+    **`GameState.java`**: added a null-guarded `dynamicMonster` field with [`getDynamicMonster()`](GameState.java:110)/[`setDynamicMonster(...)`](GameState.java:119).
+
+    **`MovementController.java`**: added only isolated, null-guarded blocks — independent cadence accumulator, chase step + lethal-touch collision (contact with any snake point triggers the shared full reset back to default), and respawn in [`triggerDeathReset()`](MovementController.java). Existing snake/patrolling-monster movement logic was not modified.
+
+    **`GamePanel.java`**: renders it as an **orange** triangle ([`drawDynamicMonster`](GamePanel.java:214)).
+
+    **`Main.java`**: spawns the dynamic monster after the patrolling one so its tile also avoids the other monster.
+
+    **`DynamicMonsterTest.java`**: 12 new tests (3-ahead targeting for all directions, bounds clamping, single orthogonal step, axis priority, hold-on-target, never-leaves-grid sweep, spawn-rule enforcement, seed determinism, controller death/respawn integration, and unaffected behavior when absent). No existing test files were modified.
+
+    ## Verification
+    Compiled cleanly and ran the entire suite: **27/27 tests pass** — the 15 pre-existing tests plus the 12 new ones. Temporary build artifacts were removed.
+
+
+---
+Diff +430 -52"Create a title screen for the snake game. The title should be called Portal Snake and include a start button that, when clicked, switches from title screen to game. Explain that the user needs to collect 20 apples to win(this is a variable that will change) for now, that text is juts a placeholder for future win conditions. Explain and display how to move using the arrow keys. Explain that the objective is to colllect apples while avaoiding the two monsters. explain that pinapple gives a 2x speed boost for 5 seconds. The game, snake or monster should not start running whilst the title screen is displying. Clicking Start should display the board, but gameplay should wait until the first valid arrow key is pressed. Make sure the arrow keys work right after the user clicks start. Use a colour scheme that complements the existing green game board. Preserve all existing gameplay mechanics and JUnit tests. Include a elapsed timer ( in MM:SS format) that starts when the user moves the snake. it should reset whenever the snake dies and start again when the snake begins to move. Keep the title screen separate from the gameplay screen so that adding win and loss screens later is straightforward. Keep the same window when transitioning from the title screen to gameplay, rather than opening a new one."
+
+
+
+    `GamePanel.java` is rewritten with the gated start, focus-safe key bindings, and resettable MM:SS clock. Now I'll create `TitlePanel.java` — a self-contained title/how-to-play screen that complements the green board, uses the same shape/color vocabulary as the actual game (so the "two monsters," apple, and pineapple are explained visually), keeps the win target as a variable, and fires an `onStart` callback. It runs no timers and holds no game logic.
+
+
+
+The Portal Snake title screen is implemented, everything compiles cleanly, and all 27 existing JUnit tests pass unchanged.
+
+    ## What was built
+
+    **New [`TitlePanel.java`](Portal-Snake/TitlePanel.java)** — a self-contained menu screen:
+    - **"PORTAL SNAKE"** two-tone wordmark (green + purple, echoing the snake head).
+    - **START** button whose click runs a callback to reveal the board.
+    - **How to Play** card explaining the objective — collect apples, dodge the two monsters — plus the placeholder win target `APPLES_TO_WIN = 20` (a clearly-marked variable for future win conditions), and the **pineapple = 2× speed for 5 seconds** rule.
+    - **On-screen arrow-key diagram** (↑ / ← ↓ → keycaps) with text explaining you steer with the arrow keys and can only turn, never reverse.
+    - **Legend** card mapping each on-board color/shape (snake, apple, pineapple, chaser monster, patrol monster) to its meaning.
+    - **Forest-green gradient** palette with green/purple accents chosen to complement the existing `#4c9a45`/`#438a3d` board.
+
+    **[`Main.java`](Portal-Snake/Main.java)** — hosts the title and the game as two cards of a single `CardLayout` in **one `JFrame`**. Clicking Start calls `cards.show(..., GAME_CARD)` then `panel.startGame()`, so the window is preserved and win/loss screens can be added later as extra cards.
+
+    **[`GamePanel.java`](Portal-Snake/GamePanel.java)** — gameplay is now gated:
+    - The tick timer and arrow-key bindings are dormant until [`startGame()``](Portal-Snake/GamePanel.java:104); the snake, monsters, and clock are all frozen on the title screen.
+    - Arrow keys use **`WHEN_IN_FOCUSED_WINDOW` key bindings** (installed only at start), so they respond immediately after clicking Start even though focus was on the button — focus is also pulled to the board. The board appears but the snake stays idle until the **first arrow-key press** (existing controller behavior).
+    - Added an **MM:SS elapsed timer** drawn top-right. It starts when the snake begins moving (`runStartNanos` set on first move) and resets to `00:00` whenever a death stops the controller, restarting fresh on the next move.
+
+    **Verification:** `javac *.java` compiles all sources including the new files; the JUnit console runner reports **27 tests, 0 failures** across `GameStateTest`, `FoodBoardTest`, `MonsterTest`, and `DynamicMonsterTest`. No backend movement rules or existing tests were modified.
+
+    Run with: `javac *.java && java Main`.
+
+
+    Added a "Portal Snake" title screen with a Start button that transitions to gameplay in the SAME window, while preserving all mechanics and tests.
+
+    New file TitlePanel.java (self-contained menu): two-tone PORTAL SNAKE wordmark, a START button, a "How to Play" card explaining the objective (collect apples, avoid the two monsters), the placeholder win target (APPLES_TO_WIN = 20, a clearly-marked variable for future win conditions), and the pineapple 2x-speed-for-5-seconds rule; an on-screen arrow-key diagram plus text on how to move; and a color/shape Legend. Uses a forest-green gradient palette with green/purple accents that complement the existing green checkerboard.
+
+    Main.java: hosts TitlePanel and GamePanel as two cards in one JFrame via CardLayout (window preserved; win/loss screens can be added as extra cards later). Clicking Start shows the game card and calls panel.startGame().
+
+    GamePanel.java: gameplay is gated until startGame() — the tick timer and arrow-key bindings are dormant on the title screen, so the snake and both monsters stay frozen. On Start it installs WHEN_IN_FOCUSED_WINDOW arrow-key bindings and requests focus, so the arrows work immediately after the click while the snake still waits for the first valid arrow press (existing controller idle behavior). Added an MM:SS elapsed clock (top-right) that starts when the snake first moves and resets to 00:00 on every death, restarting fresh on the next move.
+
+    Verification: `javac *.java` compiles cleanly (GamePanel.class, TitlePanel.class, Main.class produced), and the JUnit console runner reports 27 tests / 0 failures across GameStateTest, FoodBoardTest, MonsterTest, and DynamicMonsterTest. No backend rules or existing tests were changed.
+
+    Run: cd Portal-Snake && javac *.java && java Main

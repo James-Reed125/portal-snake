@@ -24,13 +24,19 @@ public class LevelConfig {
     // Deliberately decreasing so difficulty rises with each stage.
     public static final int[] GRID_SIZES = {15, 13, 11};
 
+    // The number of apples collected on the final level (level 3) required to win
+    // the run and show the victory screen. Single tunable constant for the win
+    // condition so the GUI never hard-codes it. Declared before the per-level
+    // goals below because the final level's goal references it.
+    public static final int WIN_APPLES = 10;
+
     // Apples required to advance. Levels 1 and 2 send the snake to the next
-    // level; the final level's goal is a sentinel (Integer.MAX_VALUE) so play
-    // keeps going there until a real win condition is added later. Each entry
-    // is a distinct, adjustable constant (see below).
+    // level; on the FINAL level reaching the goal wins the game instead. Each
+    // entry is a distinct, adjustable constant (see above). The final level's
+    // goal equals WIN_APPLES, the documented win condition.
     public static final int APPLES_TO_NEXT_LEVEL_1 = 10;
     public static final int APPLES_TO_NEXT_LEVEL_2 = 10;
-    public static final int APPLES_TO_NEXT_LEVEL_3 = Integer.MAX_VALUE;
+    public static final int APPLES_TO_NEXT_LEVEL_3 = WIN_APPLES;
 
     // The apples array is derived from the named per-level constants above so
     // editing any single value updates only that level.

@@ -71,6 +71,22 @@ public class MovementController {
     // is deferred to the end of a fully survived tick so a lethal collision on the
     // very same step can never trigger a level-up.
     private boolean pendingLevelUp;
+    // True once the snake has met the FINAL level's apple goal. Like pendingLevelUp
+    // the actual win is deferred to the end of a fully survived tick so a lethal
+    // collision on the same step can never be mistaken for a victory.
+    private boolean pendingWin;
+    // High-level outcome of the current run. PLAYING while the game is live; WON
+    // once the final-level apple goal is met; LOST whenever the snake dies. This is
+    // pure backend state so win/lose conditions stay independent of the GUI.
+    private Status status = Status.PLAYING;
+    // A one-shot signal holding the terminal event (WON or LOST) that just happened,
+    // or null when there is nothing new to report. The GUI consumes it exactly once
+    // via consumeEndEvent(); crucially it is NOT cleared by onKeyPress, so a stray
+    // key press between the fatal tick and the GUI's poll can never swallow the end.
+    private Status pendingEndEvent;
+    // Apples eaten across the WHOLE run (every level), preserved through the
+    // per-level counter resets so the win/lose screens can report a run total.
+    private int totalApples;
 
     /**
      * Creates a controller for the given state, initially idle.
@@ -183,6 +199,12 @@ public class MovementController {
      * @return true if the direction changed and/or movement was started
      */
     public boolean onKeyPress(Direction requested) {
+        // NOTE: onKeyPress deliberately does NOT inspect {@link #status}. After a
+        // fatal collision the controller stays resumable (a fresh key press restarts
+        // movement) because that is the documented backend contract the existing
+        // JUnit tests rely on. The GUI freezes the run instead: on the one-shot end
+        // event it stops the tick timer and swaps to the win/lose card, so no
+        // further ticks or key handling reach the board.
         SnakeCharacter character = state.getCharacter();
         // First press always starts the game, even if the turn is illegal.
         if (!running) {
@@ -250,8 +272,18 @@ public class MovementController {
         // tick survives every collision check below).
         if (food.eatApple(head)) {
             character.grow();
+            // Tally the apple toward the whole-run total (kept across per-level
+            // resets) so the win/lose screens can report apples collected.
+            totalApples++;
             if (food.getApplesConsumed() >= LevelConfig.applesGoal(currentLevel)) {
-                pendingLevelUp = true;
+                if (isFinalLevel()) {
+                    // On the final level the apple goal IS the win target, so flag
+                    // a deferred win instead of a level transition.
+                    pendingWin = true;
+                }
+                else {
+                    pendingLevelUp = true;
+                }
             }
         }
         if (food.eatPineapple(head)) {
@@ -303,13 +335,33 @@ public class MovementController {
                 return false;
             }
         }
-        // This tick survived every collision, so now it is safe to advance the
-        // level if an apple goal was just met. levelUp() leaves the game running,
-        // so the elapsed clock keeps counting across the transition.
+        // This tick survived every collision. If the final-level apple goal was
+        // just met, win now (instead of, or after, nothing else). Otherwise, if a
+        // regular apple goal was met, advance the level. Both are deferred to this
+        // point so a lethal collision on the same step can never trigger them.
+        if (pendingWin) {
+            triggerWin();
+            return true;
+        }
         if (pendingLevelUp) {
             levelUp();
         }
         return true;
+    }
+
+    /*
+     * Declares the victory: the snake collected the final level's apple goal. The
+     * run stops (movement halted, status set to WON) and a one-shot WON end event
+     * is armed for the GUI to consume. The board and counters are left intact so
+     * the win screen can read the run's apples total and level.
+     */
+    private void triggerWin() {
+        pendingWin = false;
+        pendingLevelUp = false;
+        running = false;
+        boostRemainingMillis = 0;
+        status = Status.WON;
+        pendingEndEvent = Status.WON;
     }
 
     /** @return the current 1-based level number */
@@ -337,14 +389,18 @@ public class MovementController {
      * Test convenience: immediately advances to the next level, bypassing the
      * apple goal. It runs the same transition as a normal level-up (smaller grid,
      * re-spawned snake, regenerated food and monsters, faster cadence) and keeps
-     * the game running so the elapsed clock is preserved. Does nothing once the
-     * final level is reached.
+     * the game running so the elapsed clock is preserved. On the final level
+     * there is no next level to move to, so skipping instead completes the run
+     * and triggers the win (arming the same one-shot end event as collecting
+     * the final level's apple goal).
      *
-     * @return true if a level was skipped, false if already on the final level
+     * @return true if a level was skipped (or the final level completed),
+     *         false if the run had already ended
      */
     public boolean skipToNextLevel() {
         if (isFinalLevel()) {
-            return false;
+            triggerWin();
+            return true;
         }
         levelUp();
         return true;
@@ -355,14 +411,18 @@ public class MovementController {
      * re-spawns the snake at a grid-appropriate origin, regenerates the food and
      * both monsters for the new grid (using the per-level spawn distances and
      * patrol square), and re-tunes every movement cadence to the new level. The
-     * game keeps running and the apples-consumed counter restarts at zero because
-     * a fresh {@link FoodBoard} is installed, so the HUD shows progress toward the
-     * next level's goal.
+     * apples-consumed counter restarts at zero because a fresh {@link FoodBoard}
+     * is installed, so the HUD shows progress toward the next level's goal (the
+     * run-total apple counter is deliberately preserved). Movement is PAUSED
+     * (running=false) so the new level waits for the player's first arrow key
+     * before the snake starts sliding again.
      */
     private void levelUp() {
         currentLevel++;
         pendingLevelUp = false;
         int size = LevelConfig.gridSize(currentLevel);
+        // Idle at the new level's spawn until the player presses an arrow key.
+        running = false;
 
         // Re-target the shared state to the new grid before rebuilding anything.
         state.setGridSize(size);
@@ -409,11 +469,91 @@ public class MovementController {
         running = false;
     }
 
+    /**
+     * Restarts the whole run from the very beginning: level 1 with the default
+     * grid, the snake's original start, default speeds, and freshly spawned
+     * monsters. This mirrors exactly how {@code Main} builds the initial game, so
+     * "Play Again" always returns to level 1 with all default speeds and
+     * locations. The run-total apple counter and any pending end event are
+     * cleared and the status returns to PLAYING. The snake starts idle; it will
+     * not move until the player's first valid arrow-key press.
+     */
+    public void restart() {
+        currentLevel = 1;
+        pendingLevelUp = false;
+        pendingWin = false;
+        status = Status.PLAYING;
+        pendingEndEvent = null;
+        totalApples = 0;
+        running = false;
+
+        // Restore the original 15x15 board and the snake's default (4,8) start,
+        // exactly as Main builds the initial game.
+        state.setGridSize(LevelConfig.FIRST_LEVEL_GRID_SIZE);
+        SnakeCharacter character = state.getCharacter();
+        character.setSpawn(SnakeCharacter.DEFAULT_HEAD_X, SnakeCharacter.DEFAULT_HEAD_Y,
+                SnakeCharacter.DEFAULT_LENGTH, SnakeCharacter.DEFAULT_DIRECTION);
+
+        FoodBoard food = new FoodBoard(state.getGridSize(), character);
+        state.setFood(food);
+
+        // Default (constructor-equivalent) monster placement, mirroring Main's
+        // initial 3-arg patroller and 5-arg chaser spawns.
+        Monster monster = Monster.spawnRandom(character, food, monsterRandom);
+        state.setMonster(monster);
+        DynamicMonster dynamic = DynamicMonster.spawnRandom(state.getGridSize(), character,
+                food, monster, dynamicMonsterRandom);
+        state.setDynamicMonster(dynamic);
+
+        // Default (constructor-equivalent) speeds and cleared step accumulators.
+        tickIntervalMillis = DEFAULT_TICK_INTERVAL_MILLIS;
+        monsterTickIntervalMillis = Monster.DEFAULT_MONSTER_TICK_MILLIS;
+        dynamicTickIntervalMillis = DynamicMonster.DEFAULT_DYNAMIC_TICK_MILLIS;
+        monsterElapsedMillis = 0;
+        dynamicElapsedMillis = 0;
+        boostRemainingMillis = 0;
+    }
+
+    /**
+     * @return the current run outcome (PLAYING, WON, or LOST). Pure backend state
+     *         so win/lose conditions stay independent of the GUI.
+     */
+    public Status getStatus() {
+        return status;
+    }
+
+    /**
+     * Returns and clears the one-shot terminal event that just happened, or null
+     * when there is nothing new. The GUI calls this exactly once per end to
+     * decide which end screen to show; it is intentionally NOT cleared by
+     * {@link #onKeyPress} so a stray key press cannot swallow the event.
+     *
+     * @return the terminal {@link Status} (WON or LOST) if not yet consumed, else
+     *         null
+     */
+    public Status consumeEndEvent() {
+        Status event = pendingEndEvent;
+        pendingEndEvent = null;
+        return event;
+    }
+
+    /**
+     * @return the total number of apples collected across the whole run (all
+     *         levels), preserved through the per-level counter resets so the
+     *         win/lose screens can report a run total
+     */
+    public int getTotalApples() {
+        return totalApples;
+    }
+
     /*
      * Shared handling for a fatal collision (wall, self, or monster): restores
      * the character to its starting configuration, clears the apples-consumed
      * counter and food layout, cancels any active speed boost, and stops
-     * continuous movement so the game idles until the next arrow-key press.
+     * continuous movement. In addition it marks the run LOST and arms a one-shot
+     * LOST end event so the GUI can pause gameplay, freeze the timer, and show
+     * the lose screen. The run-total apple counter is deliberately preserved so
+     * the screen can report how many apples were collected before the death.
      * When a monster is in play it also selects a new random valid spawn tile
      * along its fixed patrol route and resets its step accumulator.
      */
@@ -424,6 +564,8 @@ public class MovementController {
         food.reset();
         boostRemainingMillis = 0;
         running = false;
+        status = Status.LOST;
+        pendingEndEvent = Status.LOST;
         Monster monster = state.getMonster();
         if (monster != null) {
             // Respawn measured from the just-reset snake and freshly scattered

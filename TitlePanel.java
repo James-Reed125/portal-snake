@@ -11,10 +11,10 @@ import java.awt.*;
  * the same JFrame via a {@link CardLayout}.
  *
  * Responsibilities are purely presentational: it paints a themed background,
- * explains the rules (movement, objective, monsters, the pineapple boost, and
- * the -- for now -- placeholder win target), and exposes a single action: when
- * the Start button is pressed it runs the callback supplied by the owner, which
- * switches the visible card to the game and unpauses {@link GamePanel}.
+ * explains the rules (movement, the three-level objective, monsters, and the
+ * pineapple boost), and exposes a single action: when the Start button is
+ * pressed it runs the callback supplied by the owner, which switches the
+ * visible card to the game and unpauses {@link GamePanel}.
  *
  * Nothing here touches game state or the movement engine, so the game stays
  * frozen until the player chooses to start.
@@ -23,10 +23,11 @@ import java.awt.*;
  * @version December 10, 2026
  */
 class TitlePanel extends JPanel {
-    // Placeholder win condition: the number of apples required to win. This will
-    // later move to a shared config / win-conditions class; for now the title
-    // screen simply reflects it so the displayed goal matches the intended target.
-    private static final int APPLES_TO_WIN = 20;
+    // The real win condition, kept in sync with LevelConfig: the game has three
+    // levels, each requiring 10 apples; collecting the 10th apple on the final
+    // (third) level wins the game.
+    private static final int LEVELS_TO_WIN = 3;
+    private static final int APPLES_PER_LEVEL = LevelConfig.WIN_APPLES;
 
     // Palette chosen to complement the green checkerboard in GamePanel: a deep
     // forest-green gradient background with bright leaf-green accents, and the
@@ -110,8 +111,8 @@ class TitlePanel extends JPanel {
     }
 
     /*
-     * Explains the goal, the win target (placeholder), the pineapple boost, and
-     * shows an on-screen arrow-key diagram for how to move.
+     * Explains the goal (clear three levels of 10 apples each to win), the
+     * pineapple boost, and shows an on-screen arrow-key diagram for how to move.
      */
     private JComponent buildInstructionsCard() {
         JPanel card = new JPanel(new BorderLayout(0, 10));
@@ -125,10 +126,12 @@ class TitlePanel extends JPanel {
         body.setLayout(new BoxLayout(body, BoxLayout.Y_AXIS));
 
         JLabel goal = new JLabel(String.format(
-                "<html>Collect <b><font color='#7bd88f'>%d apples</font></b> to win."
-                        + " Grab apples to grow, but dodge the two monsters &mdash;"
-                        + " touching either one ends your run.</html>",
-                APPLES_TO_WIN));
+                "<html>Play <b>%d levels</b> &mdash; collect <b>"
+                        + "<font color='#7bd88f'>%d apples</font></b> on each level"
+                        + " and clear the last one to win. Grab apples to grow, but"
+                        + " dodge the two monsters &mdash; touching either one ends"
+                        + " your run.</html>",
+                LEVELS_TO_WIN, APPLES_PER_LEVEL));
         styleBody(goal);
         body.add(goal);
 

@@ -18,7 +18,10 @@ import java.awt.event.KeyEvent;
  * Gameplay is gated behind {@link #startGame()}: until the player leaves the
  * title screen, the tick timer is stopped and the arrow keys are unbound, so
  * the snake, monsters, and the elapsed timer all stay frozen. The elapsed
- * clock starts when the snake first moves and resets whenever it dies.
+ * clock accumulates only while the snake is moving (idling across level
+ * transitions) and freezes for good when the run ends with a win or a loss,
+ * at which point the owner is notified via {@link EndListener} so it can
+ * show the end screen.
  *
  * @author Purdue CS
  * @version December 10, 2026
@@ -34,9 +37,19 @@ class GamePanel extends JPanel {
     // Until then the tick timer is stopped and the arrow keys are unbound, so
     // the snake, monsters, and elapsed clock all stay frozen behind the title.
     private boolean started = false;
-    // System time (nanos) at which the CURRENT run's elapsed clock started, or 0
-    // when the clock is stopped/reset (idle, pre-start, or right after a death).
-    private long runStartNanos = 0L;
+    // Elapsed-time model for the current run. `accumulatedNanos` banks time from
+    // completed movement segments; `segmentStartNanos` marks the in-progress
+    // segment (0 while idle). Together they count only the time the snake is
+    // actually moving, and they persist across level transitions (so the total
+    // elapsed time for a whole run accumulates level by level). `frozen` locks
+    // the clock in place the instant the run ends (win or lose) so the end screen
+    // can read a stable total and the timer no longer advances.
+    private long accumulatedNanos = 0L;
+    private long segmentStartNanos = 0L;
+    private boolean frozen = false;
+    // Notified exactly once when the run ends, so the owner (Main) can swap to the
+    // appropriate win/lose card with the final stats.
+    private EndListener endListener;
 
     // Two slightly different shades of green for the checkerboard
     private static final Color LIGHT_GREEN = Color.decode("#4c9a45");
@@ -81,9 +94,17 @@ class GamePanel extends JPanel {
         // its own initializer.
         tickTimer = new Timer(controller.getEffectiveTickIntervalMillis(), e -> {
             controller.tick();
+            // If this tick ended the run (win or loss) the backend arms a one-shot
+            // end event. Freeze the clock, stop the simulation, and hand the final
+            // stats to the owner so it can show the win/lose screen.
+            Status end = controller.consumeEndEvent();
+            if (end != null) {
+                onRunEnded(end);
+                return;
+            }
             ((Timer) e.getSource()).setDelay(controller.getEffectiveTickIntervalMillis());
-            // Re-evaluate the elapsed-clock start/stop after each tick so that a
-            // death (which stops the controller) resets the timer to 00:00.
+            // Re-bank/continue the elapsed clock so it accumulates only while the
+            // snake moves and survives level transitions intact.
             updateClockState();
             repaint();
         });
@@ -94,17 +115,19 @@ class GamePanel extends JPanel {
 
     /**
      * Leaves the title screen and begins gameplay: installs the arrow-key
-     * bindings and starts the simulation tick timer. The snake still does not
-     * move until the first arrow-key press (the controller idles until then);
-     * this only makes the board live and the timer capable of running. Calling
-     * it more than once has no effect.
+     * bindings (once) and starts the simulation tick timer. The snake still
+     * does not move until the first arrow-key press (the controller idles
+     * until then); this only makes the board live and the clock capable of
+     * running. It may be called again for a new run (e.g. Play Again), which
+     * resets the accumulated clock and restarts the tick timer.
      */
     public void startGame() {
-        if (started) {
-            return;
+        if (!started) {
+            started = true;
+            installKeyBindings();
         }
-        started = true;
-        installKeyBindings();
+        resetClock();
+        tickTimer.setDelay(controller.getEffectiveTickIntervalMillis());
         tickTimer.start();
         // Pull focus onto the board so the arrows respond immediately, even
         // though focus was on the Start button a moment earlier.
@@ -136,8 +159,16 @@ class GamePanel extends JPanel {
         am.put("skip-level", new AbstractAction() {
             @Override
             public void actionPerformed(java.awt.event.ActionEvent e) {
-                if (started) {
+                if (started && !frozen) {
                     controller.skipToNextLevel();
+                    // Skipping the final level completes the run, so the backend
+                    // arms the win end event immediately; handle it right away
+                    // rather than waiting for the next tick.
+                    Status end = controller.consumeEndEvent();
+                    if (end != null) {
+                        onRunEnded(end);
+                        return;
+                    }
                     repaint();
                 }
             }
@@ -156,7 +187,7 @@ class GamePanel extends JPanel {
         am.put(actionKey, new AbstractAction() {
             @Override
             public void actionPerformed(java.awt.event.ActionEvent e) {
-                if (started) {
+                if (started && !frozen) {
                     handleKey(code);
                 }
             }
@@ -206,21 +237,106 @@ class GamePanel extends JPanel {
     }
 
     /*
-     * Keeps the elapsed clock aligned with the controller's running state:
-     *  - while the snake is moving, the clock runs, so make sure a start time is
-     *    recorded (starting it from 00:00 if the previous run ended);
-     *  - while the snake is idle (not yet started, or just after a death/reset),
-     *    the clock is cleared so it reads 00:00 and will restart fresh on the
-     *    next move.
+     * Keeps the elapsed clock aligned with the controller's running state. The
+     * clock counts only while the snake is actually moving: when the snake
+     * starts a new movement segment (e.g. the first arrow key after an idle gap
+     * across a level transition) a fresh segment start is recorded; when it
+     * becomes idle the in-progress segment is folded into the accumulated
+     * total. Because the total persists while idle, elapsed time survives level
+     * transitions, accumulating a true whole-run time. A frozen clock is left
+     * untouched entirely.
      */
     private void updateClockState() {
+        if (frozen) {
+            return;
+        }
         if (started && controller.isRunning()) {
-            if (runStartNanos == 0L) {
-                runStartNanos = System.nanoTime();
+            if (segmentStartNanos == 0L) {
+                segmentStartNanos = System.nanoTime();
             }
         } else {
-            runStartNanos = 0L;
+            if (segmentStartNanos != 0L) {
+                accumulatedNanos += System.nanoTime() - segmentStartNanos;
+                segmentStartNanos = 0L;
+            }
         }
+    }
+
+    /*
+     * Zeros the elapsed clock and unfreezes it, preparing it for a fresh run.
+     * Called by startGame() at the start of every run (first start and Play
+     * Again).
+     */
+    private void resetClock() {
+        accumulatedNanos = 0L;
+        segmentStartNanos = 0L;
+        frozen = false;
+    }
+
+    /*
+     * Locks the clock in place at the instant the run ends (win or loss): any
+     * in-progress movement segment is banked into the total, then further
+     * updates are ignored so the end screen can read a stable elapsed time.
+     */
+    private void freezeClock() {
+        if (frozen) {
+            return;
+        }
+        if (segmentStartNanos != 0L) {
+            accumulatedNanos += System.nanoTime() - segmentStartNanos;
+            segmentStartNanos = 0L;
+        }
+        frozen = true;
+    }
+
+    /*
+     * Handles the backend's one-shot end-of-run signal (win or loss): stops the
+     * simulation tick timer, freezes the clock, and hands the final stats to
+     * the owner (if one was registered) so it can swap to the end screen.
+     */
+    private void onRunEnded(Status end) {
+        tickTimer.stop();
+        freezeClock();
+        repaint();
+        if (endListener != null) {
+            endListener.ended(end, controller.getCurrentLevel(),
+                    controller.getTotalApples(), elapsedMillis());
+        }
+    }
+
+    /*
+     * The total elapsed time of the current (possibly frozen) run, in whole
+     * milliseconds, including any in-progress movement segment.
+     */
+    private long elapsedMillis() {
+        long total = accumulatedNanos;
+        if (!frozen && segmentStartNanos != 0L) {
+            total += System.nanoTime() - segmentStartNanos;
+        }
+        return total / 1_000_000L;
+    }
+
+    /**
+     * Called exactly once when the current run ends (win or loss), so the owner
+     * (Main) can present the appropriate end screen with the run's final stats.
+     */
+    public interface EndListener {
+        /**
+         * @param status        whether the run ended in a win or a loss
+         * @param level         the level reached at run end
+         * @param apples        the total apples collected across the whole run
+         * @param elapsedMillis the total elapsed run time in milliseconds
+         */
+        void ended(Status status, int level, int apples, long elapsedMillis);
+    }
+
+    /**
+     * Registers the callback invoked when the run ends (win or loss).
+     *
+     * @param listener the end-of-run callback, or null to clear it
+     */
+    public void setOnEnd(EndListener listener) {
+        this.endListener = listener;
     }
 
     /**
@@ -395,9 +511,9 @@ class GamePanel extends JPanel {
 
     /*
      * Draws the elapsed run timer in the top-right corner in MM:SS format. It
-     * reads 00:00 until the snake first moves and resets to 00:00 after every
-     * death, because {@link #runStartNanos} is cleared whenever the controller
-     * is not running.
+     * accumulates only the time the snake is actually moving, so it idles
+     * across level transitions and freezes at its final value when the run
+     * ends.
      */
     private void drawClock(Graphics2D g2) {
         String text = "Time " + formatElapsed();
@@ -430,15 +546,11 @@ class GamePanel extends JPanel {
     }
 
     /*
-     * Formats the current run's elapsed wall-clock time as MM:SS. Returns 00:00
-     * when the clock is stopped/reset (runStartNanos == 0).
+     * Formats the current run's elapsed time as MM:SS using the accumulated
+     * (and possibly frozen) clock, so the HUD reads the true whole-run time.
      */
     private String formatElapsed() {
-        if (runStartNanos == 0L) {
-            return "00:00";
-        }
-        long elapsedMillis = (System.nanoTime() - runStartNanos) / 1_000_000L;
-        long totalSeconds = elapsedMillis / 1000L;
+        long totalSeconds = elapsedMillis() / 1000L;
         long minutes = totalSeconds / 60L;
         long seconds = totalSeconds % 60L;
         return String.format("%02d:%02d", minutes, seconds);

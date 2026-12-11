@@ -10,11 +10,15 @@ import java.awt.*;
  * split for tests.
  *
  * Flow: the app opens on the title card ({@link TitlePanel}). Clicking Start
- * swaps to the game card and unpauses {@link GamePanel} (which begins the tick
- * timer and binds the arrow keys); the snake then stays idle until the player's
- * first arrow-key press, at which point the elapsed timer starts. Because both
- * cards live in the same frame, the window is preserved across the transition
- * and win/loss screens can be added as further cards later.
+ * resets the backend to a fresh level-1 run, swaps to the game card, and
+ * unpauses {@link GamePanel} (which begins the tick timer and binds the arrow
+ * keys); the snake then stays idle until the player's first arrow-key press.
+ * When the run ends (win or loss) the backend signals {@link GamePanel}, which
+ * freezes the clock and hands the final stats to the end card
+ * ({@link EndPanel}); from there Play Again restarts at level 1 with default
+ * speeds and locations (idling until a valid arrow key) and Return to Title
+ * goes back to the menu. Because all three cards live in the same frame, the
+ * window is preserved across every transition.
  *
  * @author Purdue CS
  * @version December 10, 2026
@@ -24,9 +28,10 @@ public class Main {
     // Default window size, chosen so a 15x15 board renders comfortably
     private static final int FRAME_SIZE = 600;
 
-    // Card names for the two screens hosted by the shared frame.
+    // Card names for the three screens hosted by the shared frame.
     private static final String TITLE_CARD = "title";
     private static final String GAME_CARD = "game";
+    private static final String END_CARD = "end";
 
     // Main method for the program
     public static void main(String[] args) {
@@ -72,19 +77,50 @@ public class Main {
             // Its tick timer and key bindings stay dormant until startGame().
             GamePanel panel = new GamePanel(state, controller);
 
+            // The end-of-run (win/lose) screen. Play Again resets the backend to
+            // a fresh level-1 run with default speeds/locations and returns to
+            // the board (which idles until the player's first arrow key); Return
+            // to Title simply swaps back to the title card. The tick timer is
+            // already stopped when the run ends, so no extra pausing is needed.
+            EndPanel endPanel = new EndPanel(
+                    () -> {
+                        controller.restart();
+                        CardLayout cards =
+                                (CardLayout) frame.getContentPane().getLayout();
+                        cards.show(frame.getContentPane(), GAME_CARD);
+                        panel.startGame();
+                    },
+                    () -> {
+                        CardLayout cards =
+                                (CardLayout) frame.getContentPane().getLayout();
+                        cards.show(frame.getContentPane(), TITLE_CARD);
+                    });
+
+            // When the backend signals the run has ended (win or loss), hand the
+            // final stats to the end screen and swap to that card.
+            panel.setOnEnd((status, level, apples, elapsedMillis) -> {
+                endPanel.present(status, level, apples, elapsedMillis);
+                CardLayout cards = (CardLayout) frame.getContentPane().getLayout();
+                cards.show(frame.getContentPane(), END_CARD);
+            });
+
             // The title screen hands control back here when Start is pressed:
-            // reveal the board (same window) and unpause gameplay.
+            // reset the backend to a clean level-1 run (also covers a fresh
+            // start after returning here mid-game), reveal the board, and
+            // unpause gameplay. The snake idles until the first arrow key.
             TitlePanel title = new TitlePanel(() -> {
+                controller.restart();
                 CardLayout cards = (CardLayout) frame.getContentPane().getLayout();
                 cards.show(frame.getContentPane(), GAME_CARD);
                 panel.startGame();
             });
 
-            // Host both screens in one content pane via CardLayout so switching
-            // never opens a new window.
+            // Host all three screens in one content pane via CardLayout so
+            // switching never opens a new window.
             JPanel root = new JPanel(new CardLayout());
             root.add(title, TITLE_CARD);
             root.add(panel, GAME_CARD);
+            root.add(endPanel, END_CARD);
 
             // Set up the frame parameters and make visible, starting on the title
             frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
