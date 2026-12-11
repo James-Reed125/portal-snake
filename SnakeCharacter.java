@@ -42,6 +42,14 @@ public class SnakeCharacter {
     private int length;
     // Current facing direction
     private Direction direction;
+    // The configuration reset() restores to. Defaults to the classic (4,8) RIGHT
+    // start so every existing test is unaffected; the multi-level game sets a
+    // grid-appropriate origin so smaller boards still spawn the snake in bounds.
+    private Coord spawnHead = new Coord(DEFAULT_HEAD_X, DEFAULT_HEAD_Y);
+    // The length reset() restores to (DEFAULT_LENGTH unless a level overrides it).
+    private int spawnLength = DEFAULT_LENGTH;
+    // The facing direction reset() restores to (RIGHT unless a level overrides it).
+    private Direction spawnDirection = DEFAULT_DIRECTION;
 
     /**
      * Creates the default starting character: two tiles long, head at (4,8),
@@ -214,13 +222,41 @@ public class SnakeCharacter {
      * is independent of where the character currently is or which way it faces.
      */
     public void reset() {
-        this.length = DEFAULT_LENGTH;
-        this.direction = DEFAULT_DIRECTION;
-        // Rebuild the default body and copy it into the existing (final) list
+        this.length = spawnLength;
+        this.direction = spawnDirection;
+        // Rebuild the starting body and copy it into the existing (final) list
         // so any external unmodifiable views stay backed by this same list.
-        List<Coord> fresh = buildBody(
-                new Coord(DEFAULT_HEAD_X, DEFAULT_HEAD_Y), length, direction);
+        List<Coord> fresh = buildBody(spawnHead, length, direction);
         segments.clear();
         segments.addAll(fresh);
+    }
+
+    /**
+     * Overrides the configuration that {@link #reset()} restores to: a specific
+     * head tile, length, and facing direction. The snake is also moved to that
+     * configuration immediately so a fresh level begins in the right place. This
+     * is used to place the starting snake appropriately on boards whose grid size
+     * differs from the default, leaving the classic (4,8)/RIGHT default untouched
+     * for callers that never invoke it.
+     *
+     * @param headX     starting head column
+     * @param headY     starting head row
+     * @param length    number of tiles the character occupies (>= 1)
+     * @param direction the starting facing direction
+     * @throws IllegalArgumentException if length is less than 1
+     * @throws NullPointerException     if direction is null
+     */
+    public void setSpawn(int headX, int headY, int length, Direction direction) {
+        if (length < 1) {
+            throw new IllegalArgumentException("length must be at least 1");
+        }
+        if (direction == null) {
+            throw new NullPointerException("direction must not be null");
+        }
+        this.spawnHead = new Coord(headX, headY);
+        this.spawnLength = length;
+        this.spawnDirection = direction;
+        // Apply the new configuration right away so the level starts there.
+        reset();
     }
 }

@@ -63,6 +63,14 @@ public class MovementController {
     private int dynamicElapsedMillis;
     // Source of randomness for choosing the dynamic monster's respawn tile
     private final Random dynamicMonsterRandom;
+    // Current level (1-based). Starts at 1; a completed apple goal advances it via
+    // levelUp() while the snake is alive. The 1-based number maps directly onto the
+    // LevelConfig accessors, so tuning difficulty never touches this class.
+    private int currentLevel = 1;
+    // True once the snake has eaten this level's apple goal. The actual transition
+    // is deferred to the end of a fully survived tick so a lethal collision on the
+    // very same step can never trigger a level-up.
+    private boolean pendingLevelUp;
 
     /**
      * Creates a controller for the given state, initially idle.
@@ -237,9 +245,14 @@ public class MovementController {
         character.advance();
         // Resolve food under the snake's new head.
         Coord head = character.getHead();
-        // Eating an apple grows the character by one tile at its back.
+        // Eating an apple grows the character by one tile at its back and, when it
+        // reaches the level's goal, flags a deferred level-up (applied only if this
+        // tick survives every collision check below).
         if (food.eatApple(head)) {
             character.grow();
+            if (food.getApplesConsumed() >= LevelConfig.applesGoal(currentLevel)) {
+                pendingLevelUp = true;
+            }
         }
         if (food.eatPineapple(head)) {
             boostRemainingMillis = BOOST_DURATION_MILLIS;
@@ -290,7 +303,101 @@ public class MovementController {
                 return false;
             }
         }
+        // This tick survived every collision, so now it is safe to advance the
+        // level if an apple goal was just met. levelUp() leaves the game running,
+        // so the elapsed clock keeps counting across the transition.
+        if (pendingLevelUp) {
+            levelUp();
+        }
         return true;
+    }
+
+    /** @return the current 1-based level number */
+    public int getCurrentLevel() {
+        return currentLevel;
+    }
+
+    /** @return apples eaten so far on the current level (0 after a death reset) */
+    public int getApplesThisLevel() {
+        return state.getFood().getApplesConsumed();
+    }
+
+    /** @return apples required to leave the current level (Integer.MAX_VALUE on the
+     *         final level, where play continues until a future win condition). */
+    public int getApplesGoal() {
+        return LevelConfig.applesGoal(currentLevel);
+    }
+
+    /** @return true when the snake is on the last level (no further advancement). */
+    public boolean isFinalLevel() {
+        return currentLevel >= LevelConfig.TOTAL_LEVELS;
+    }
+
+    /**
+     * Test convenience: immediately advances to the next level, bypassing the
+     * apple goal. It runs the same transition as a normal level-up (smaller grid,
+     * re-spawned snake, regenerated food and monsters, faster cadence) and keeps
+     * the game running so the elapsed clock is preserved. Does nothing once the
+     * final level is reached.
+     *
+     * @return true if a level was skipped, false if already on the final level
+     */
+    public boolean skipToNextLevel() {
+        if (isFinalLevel()) {
+            return false;
+        }
+        levelUp();
+        return true;
+    }
+
+    /*
+     * Advances to the next level: rebuilds the board for the smaller grid,
+     * re-spawns the snake at a grid-appropriate origin, regenerates the food and
+     * both monsters for the new grid (using the per-level spawn distances and
+     * patrol square), and re-tunes every movement cadence to the new level. The
+     * game keeps running and the apples-consumed counter restarts at zero because
+     * a fresh {@link FoodBoard} is installed, so the HUD shows progress toward the
+     * next level's goal.
+     */
+    private void levelUp() {
+        currentLevel++;
+        pendingLevelUp = false;
+        int size = LevelConfig.gridSize(currentLevel);
+
+        // Re-target the shared state to the new grid before rebuilding anything.
+        state.setGridSize(size);
+
+        // Re-place the snake so its spawn (and future reset()) fit the new grid.
+        SnakeCharacter character = state.getCharacter();
+        Coord spawn = LevelConfig.snakeSpawn(currentLevel);
+        character.setSpawn(spawn.getX(), spawn.getY(),
+                LevelConfig.startingLength(currentLevel),
+                SnakeCharacter.DEFAULT_DIRECTION);
+
+        // Scatter a fresh board sized to the new grid, avoiding the re-spawned snake.
+        FoodBoard food = new FoodBoard(size, character);
+        state.setFood(food);
+
+        // Rebuild the patrolling monster on this level's inset patrol square.
+        int[] bounds = LevelConfig.monsterSquareBounds(currentLevel);
+        Monster monster = Monster.spawnRandom(bounds[0], bounds[1], character, food,
+                monsterRandom, LevelConfig.monsterSpawnDistance(currentLevel));
+        state.setMonster(monster);
+
+        // Rebuild the chasing monster last so its tile also avoids the new patroller.
+        DynamicMonster dynamic = DynamicMonster.spawnRandom(size, character, food,
+                monster, dynamicMonsterRandom,
+                LevelConfig.dynamicSpawnDistance(currentLevel));
+        state.setDynamicMonster(dynamic);
+
+        // Re-tune speeds for the new (harder) level and clear step accumulators and
+        // any lingering boost so the next level starts on a clean cadence.
+        tickIntervalMillis = LevelConfig.snakeTick(currentLevel);
+        monsterTickIntervalMillis = LevelConfig.monsterTick(currentLevel);
+        dynamicTickIntervalMillis = LevelConfig.dynamicTick(currentLevel);
+        monsterElapsedMillis = 0;
+        dynamicElapsedMillis = 0;
+        boostRemainingMillis = 0;
     }
 
     /**

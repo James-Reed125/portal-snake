@@ -234,10 +234,28 @@ public class DynamicMonster {
      */
     public void respawn(List<Coord> snake, Set<Coord> food, Coord otherMonster,
                         Random random) {
+        respawn(snake, food, otherMonster, random, MIN_SPAWN_DISTANCE);
+    }
+
+    /**
+     * Distance-aware respawn used by smaller levels: the required Chebyshev
+     * distance from the snake is supplied by the caller so a tight board still
+     * admits at least one valid spawn tile.
+     *
+     * @param snake        tiles currently occupied by the snake
+     * @param food         tiles currently occupied by apples/pineapple
+     * @param otherMonster the tile held by the patrolling monster, or {@code null}
+     * @param random       source of randomness for the chosen tile
+     * @param minDistance  required Chebyshev distance to keep from the snake
+     * @throws NullPointerException  if snake, food, or random is null
+     * @throws IllegalStateException if no valid spawn tile exists
+     */
+    public void respawn(List<Coord> snake, Set<Coord> food, Coord otherMonster,
+                        Random random, int minDistance) {
         if (snake == null || food == null || random == null) {
             throw new NullPointerException("snake, food, and random must not be null");
         }
-        List<Coord> valid = validSpawnTiles(snake, food, otherMonster);
+        List<Coord> valid = validSpawnTiles(snake, food, otherMonster, minDistance);
         if (valid.isEmpty()) {
             throw new IllegalStateException("no valid dynamic monster spawn available");
         }
@@ -257,13 +275,30 @@ public class DynamicMonster {
      */
     public void respawn(SnakeCharacter snake, FoodBoard board, Monster otherMonster,
                         Random random) {
+        respawn(snake, board, otherMonster, random, MIN_SPAWN_DISTANCE);
+    }
+
+    /**
+     * Convenience overload that lets the caller tune the required Chebyshev
+     * distance from the snake; used on smaller grids.
+     *
+     * @param snake         the snake whose segments must be avoided
+     * @param board         the food board whose tiles must be avoided
+     * @param otherMonster  the patrolling monster to avoid, or {@code null}
+     * @param random        source of randomness for the chosen tile
+     * @param minDistance   required Chebyshev distance from the snake
+     * @throws NullPointerException  if snake, board, or random is null
+     * @throws IllegalStateException if no valid spawn tile exists
+     */
+    public void respawn(SnakeCharacter snake, FoodBoard board, Monster otherMonster,
+                        Random random, int minDistance) {
         if (snake == null || board == null) {
             throw new NullPointerException("snake and board must not be null");
         }
         Set<Coord> food = new HashSet<>(board.getApples());
         food.add(board.getPineapple());
         Coord otherPos = (otherMonster != null) ? otherMonster.getPosition() : null;
-        respawn(snake.getSegments(), food, otherPos, random);
+        respawn(snake.getSegments(), food, otherPos, random, minDistance);
     }
 
     /*
@@ -271,7 +306,7 @@ public class DynamicMonster {
      * enough from the snake, off every food tile, and off the other monster.
      */
     private List<Coord> validSpawnTiles(List<Coord> snake, Set<Coord> food,
-                                        Coord otherMonster) {
+                                        Coord otherMonster, int minDistance) {
         List<Coord> valid = new ArrayList<>();
         for (int y = 0; y < gridSize; y++) {
             for (int x = 0; x < gridSize; x++) {
@@ -284,7 +319,7 @@ public class DynamicMonster {
                 }
                 boolean farFromSnake = true;
                 for (Coord seg : snake) {
-                    if (chebyshev(tile, seg) <= MIN_SPAWN_DISTANCE) {
+                    if (chebyshev(tile, seg) <= minDistance) {
                         farFromSnake = false;
                         break;
                     }
@@ -313,8 +348,29 @@ public class DynamicMonster {
     public static DynamicMonster spawnRandom(int gridSize, SnakeCharacter snake,
                                              FoodBoard board, Monster otherMonster,
                                              Random random) {
+        return spawnRandom(gridSize, snake, board, otherMonster, random, MIN_SPAWN_DISTANCE);
+    }
+
+    /**
+     * Grid-and-distance-aware factory used by the multi-level game so every
+     * level's chasing monster is placed with a spawn distance tuned for that
+     * level's board size.
+     *
+     * @param gridSize     number of columns and rows (>= 1)
+     * @param snake        the snake whose segments must be avoided
+     * @param board        the food board whose tiles must be avoided
+     * @param otherMonster the patrolling monster to avoid, or {@code null}
+     * @param random       source of randomness for the chosen tile
+     * @param minDistance  required Chebyshev distance from the snake
+     * @return a newly spawned dynamic monster
+     * @throws NullPointerException  if snake, board, or random is null
+     * @throws IllegalStateException if no valid spawn tile exists
+     */
+    public static DynamicMonster spawnRandom(int gridSize, SnakeCharacter snake,
+                                             FoodBoard board, Monster otherMonster,
+                                             Random random, int minDistance) {
         DynamicMonster monster = new DynamicMonster(gridSize);
-        monster.respawn(snake, board, otherMonster, random);
+        monster.respawn(snake, board, otherMonster, random, minDistance);
         return monster;
     }
 }

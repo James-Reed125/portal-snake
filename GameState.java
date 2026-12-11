@@ -19,12 +19,16 @@ public class GameState {
     // Default square grid dimension (15 columns by 15 rows)
     public static final int DEFAULT_GRID_SIZE = 15;
 
-    // Number of columns and rows on the (square) grid
-    private final int gridSize;
+    // Number of columns and rows on the (square) grid. Mutable so a level
+    // transition can re-target an already-running state without breaking the
+    // controllers and tests that hold a reference to it.
+    private int gridSize;
     // The single player character on the board
     private final SnakeCharacter character;
-    // The apples and pineapple scattered across the grid
-    private final FoodBoard food;
+    // The apples and pineapple scattered across the grid. Mutable so a level
+    // transition can swap in a fresh, correctly-sized board without rebuilding
+    // the controller or the surrounding GUI.
+    private FoodBoard food;
     // The optional patrolling opponent. Null when no monster is in play so the
     // existing tests (which never add one) keep their original behavior.
     private Monster monster;
@@ -81,6 +85,36 @@ public class GameState {
     /** @return the number of columns and rows on the square grid */
     public int getGridSize() {
         return gridSize;
+    }
+
+    /**
+     * Re-targets this state to a new grid dimension. Used by the multi-level
+     * game when the board shrinks between levels, without rebuilding the state
+     * (and thus without disturbing the controllers that already reference it).
+     *
+     * @param gridSize number of columns and rows (>= 1)
+     * @throws IllegalArgumentException if gridSize is less than 1
+     */
+    public void setGridSize(int gridSize) {
+        if (gridSize < 1) {
+            throw new IllegalArgumentException("gridSize must be at least 1");
+        }
+        this.gridSize = gridSize;
+    }
+
+    /**
+     * Swaps in a new food board (for example, a freshly scattered board sized to
+     * the current level's grid). Callers are responsible for building a board
+     * that already avoids the current snake.
+     *
+     * @param food the new board of apples and the pineapple
+     * @throws NullPointerException if food is null
+     */
+    public void setFood(FoodBoard food) {
+        if (food == null) {
+            throw new NullPointerException("food must not be null");
+        }
+        this.food = food;
     }
 
     /** @return the player character */

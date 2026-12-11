@@ -92,6 +92,48 @@ public class Main {
             frame.setLocationRelativeTo(null);
             frame.setContentPane(root);
             frame.setVisible(true);
+
+            // Launch fullscreen. This must happen AFTER the frame is visible. If the
+            // display cannot go exclusive-fullscreen (some window managers/headless
+            // setups), fall back to a maximized undecorated window so the board still
+            // fills the screen.
+            enterFullscreen(frame);
         });
+    }
+
+    /*
+     * Attempts true exclusive-mode fullscreen on the system default screen device.
+     * Falls back to a borderless, maximized window when fullscreen is unsupported,
+     * so the game always occupies the whole display. The passed frame must already
+     * be visible.
+     */
+    private static void enterFullscreen(JFrame frame) {
+        GraphicsDevice device =
+                GraphicsEnvironment.getLocalGraphicsEnvironment().getDefaultScreenDevice();
+        if (device.isFullScreenSupported()) {
+            // Dispose first so the undecorated/full-screen transition takes cleanly
+            // on platforms that require the native peer to be recreated.
+            frame.dispose();
+            frame.setUndecorated(true);
+            try {
+                device.setFullScreenWindow(frame);
+            } catch (IllegalStateException | UnsupportedOperationException ex) {
+                // Extremely rare: a device that claims support but rejects the call.
+                maximizeFallback(frame);
+            }
+        } else {
+            maximizeFallback(frame);
+        }
+        // Ensure the board re-lays out at the new (full-screen) size.
+        frame.validate();
+    }
+
+    /*
+     * Non-exclusive fallback: hide the window chrome and grow to fill the screen so
+     * the game still looks fullscreen even when the device cannot enter exclusive
+     * display mode.
+     */
+    private static void maximizeFallback(JFrame frame) {
+        frame.setExtendedState(JFrame.MAXIMIZED_BOTH);
     }
 }

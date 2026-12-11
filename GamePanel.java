@@ -127,6 +127,21 @@ class GamePanel extends JPanel {
         bindArrow(im, am, KeyEvent.VK_DOWN);
         bindArrow(im, am, KeyEvent.VK_LEFT);
         bindArrow(im, am, KeyEvent.VK_RIGHT);
+
+        // Testing convenience: pressing N instantly skips to the next level so the
+        // smaller grids and faster cadence can be reached without collecting apples.
+        // Mirrors the arrow bindings (window-focused, gated by 'started') so it works
+        // the moment the board is shown and is ignored on the title screen.
+        im.put(KeyStroke.getKeyStroke(KeyEvent.VK_N, 0, false), "skip-level");
+        am.put("skip-level", new AbstractAction() {
+            @Override
+            public void actionPerformed(java.awt.event.ActionEvent e) {
+                if (started) {
+                    controller.skipToNextLevel();
+                    repaint();
+                }
+            }
+        });
     }
 
     /*
@@ -237,6 +252,27 @@ class GamePanel extends JPanel {
         drawCharacter(g2, originX, originY, cellSize);
         drawCounter(g2);
         drawClock(g2);
+        drawSkipHint(g2);
+    }
+
+    /*
+     * Draws a small testing reminder near the bottom-center of the board that the
+     * N key skips to the next level. It is purely informational; the key binding
+     * itself lives in installKeyBindings().
+     */
+    private void drawSkipHint(Graphics2D g2) {
+        String text = "Press N to skip to the next level (testing)";
+        Font font = getFont().deriveFont(Font.ITALIC, 16f);
+        g2.setFont(font);
+        FontMetrics fm = g2.getFontMetrics();
+        int margin = 12;
+        int x = (getWidth() - fm.stringWidth(text)) / 2;
+        int y = getHeight() - margin;
+        // Shadowed so it stays legible over any tile colour.
+        g2.setColor(TEXT_SHADOW_COLOR);
+        g2.drawString(text, x + 1, y + 1);
+        g2.setColor(TEXT_COLOR);
+        g2.drawString(text, x, y);
     }
 
     /*
@@ -336,12 +372,21 @@ class GamePanel extends JPanel {
     }
 
     /*
-     * Draws the apples-consumed counter in the top-left corner. It is shown on
-     * every frame, and appends a marker while a pineapple speed boost is active.
+     * Draws the level and per-level apple-progress chip in the top-left corner.
+     * It is shown on every frame and reads the current level and the apples eaten
+     * toward this level's goal from the backend, so it always matches the rules.
+     * On the final level (whose goal is a sentinel) it just tallies apples without
+     * a denominator, since play there continues until a future win condition. A
+     * marker is appended while a pineapple speed boost is active.
      */
     private void drawCounter(Graphics2D g2) {
-        FoodBoard food = state.getFood();
-        String text = "Apples: " + food.getApplesConsumed();
+        int level = controller.getCurrentLevel();
+        int apples = controller.getApplesThisLevel();
+        int goal = controller.getApplesGoal();
+        String progress = (goal == Integer.MAX_VALUE)
+                ? "Apples: " + apples
+                : "Apples: " + apples + " / " + goal;
+        String text = "Level " + level + "    " + progress;
         if (controller.isBoosted()) {
             text = text + "   SPEED x2";
         }
