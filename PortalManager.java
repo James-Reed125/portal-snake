@@ -34,6 +34,9 @@ public class PortalManager {
     private final Coord[] portals = new Coord[PORTAL_COUNT];
     // Source of randomness for spawn locations and exit-portal selection
     private final Random random;
+    // Index of a portal awaiting relocation after the snake's body cleared it,
+    // or -1 when no respawn is pending.
+    private int pendingRespawnIndex = -1;
 
     /**
      * Creates a portal manager with a fresh (unseeded) random source.
@@ -68,6 +71,7 @@ public class PortalManager {
      * @throws NullPointerException     if blocked is null
      */
     public void spawn(int gridSize, Set<Coord> blocked) {
+        pendingRespawnIndex = -1;
         if (blocked == null) {
             throw new NullPointerException("blocked must not be null");
         }
@@ -187,5 +191,117 @@ public class PortalManager {
         portals[0] = p0;
         portals[1] = p1;
         portals[2] = p2;
+        pendingRespawnIndex = -1;
+    }
+
+    /**
+     * Marks the given portal as the entry portal that the snake's head just
+     * teleported through. Once the entire snake body has cleared that tile,
+     * the portal should be relocated via {@link #respawnEntryPortal(int, Set)}.
+     *
+     * @param index the portal index the head entered (0, 1, or 2)
+     * @throws IllegalArgumentException if index is not 0, 1, or 2
+     */
+    public void markEntryPortal(int index) {
+        if (index < 0 || index >= PORTAL_COUNT) {
+            throw new IllegalArgumentException("index must be 0, 1, or 2");
+        }
+        pendingRespawnIndex = index;
+    }
+
+    /**
+     * @return true when a portal respawn is pending (the snake entered a portal
+     *         and the body has not yet fully cleared it).
+     */
+    public boolean hasPendingRespawn() {
+        return pendingRespawnIndex >= 0;
+    }
+
+    /**
+     * @return the index of the portal awaiting respawn, or -1 if none is pending.
+     */
+    public int getPendingRespawnIndex() {
+        return pendingRespawnIndex;
+    }
+
+    /**
+     * Reports whether any of the given snake segments still occupies the tile
+     * of the pending entry portal. Used by the controller to determine when
+     * the body has fully left the portal.
+     *
+     * @param snakeSegments the list of occupied coordinates (head first)
+     * @return true when at least one segment sits on the pending portal tile
+     * @throws IllegalStateException if no portal respawn is pending
+     */
+    public boolean isEntryPortalOccupied(List<Coord> snakeSegments) {
+        if (pendingRespawnIndex < 0) {
+            throw new IllegalStateException("no portal respawn is pending");
+        }
+        Coord portalTile = portals[pendingRespawnIndex];
+        for (Coord c : snakeSegments) {
+            if (c.equals(portalTile)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Relocates the pending entry portal to a new random valid tile on the grid.
+     * The other two portals remain in their current positions. The new tile must:
+     *  - be at least {@value #MIN_WALL_DISTANCE} tiles from every wall,
+     *  - not be in the blocked set (snake segments, food, monsters),
+     *  - not overlap either of the other two active portals.
+     *
+     * After a successful call the pending state is cleared.
+     *
+     * @param gridSize the current square grid dimension
+     * @param blocked  tiles that must not receive the new portal
+     * @return the new coordinate of the relocated portal
+     * @throws IllegalStateException    if no portal respawn is pending
+     * @throws NullPointerException     if blocked is null
+     * @throws IllegalArgumentException if gridSize is too small to find a valid tile
+     */
+    public Coord respawnEntryPortal(int gridSize, Set<Coord> blocked) {
+        if (blocked == null) {
+            throw new NullPointerException("blocked must not be null");
+        }
+        if (pendingRespawnIndex < 0) {
+            throw new IllegalStateException("no portal respawn is pending");
+        }
+        int idx = pendingRespawnIndex;
+        int min = MIN_WALL_DISTANCE;
+        int max = gridSize - 1 - MIN_WALL_DISTANCE;
+        if (max < min) {
+            throw new IllegalArgumentException(
+                    "grid too small for portal respawn with wall distance " + MIN_WALL_DISTANCE);
+        }
+        // Build a set of all tiles that are forbidden for the new portal:
+        // the caller's blocked set plus the other two active portals.
+        Set<Coord> forbidden = new java.util.HashSet<>(blocked);
+        for (int i = 0; i < PORTAL_COUNT; i++) {
+            if (i != idx && portals[i] != null) {
+                forbidden.add(portals[i]);
+            }
+        }
+        // Collect candidate tiles in the valid region that are not forbidden.
+        List<Coord> candidates = new ArrayList<>();
+        for (int y = min; y <= max; y++) {
+            for (int x = min; x <= max; x++) {
+                Coord c = new Coord(x, y);
+                if (!forbidden.contains(c)) {
+                    candidates.add(c);
+                }
+            }
+        }
+        if (candidates.isEmpty()) {
+            throw new IllegalArgumentException(
+                    "no valid tile available for portal respawn on grid of size " + gridSize);
+        }
+        Collections.shuffle(candidates, random);
+        Coord newTile = candidates.get(0);
+        portals[idx] = newTile;
+        pendingRespawnIndex = -1;
+        return newTile;
     }
 }

@@ -92,3 +92,33 @@ Went Wrong: Nothing
 Prompt: "Add the feature that the game launches in fullscreen. We are going to add 3 levels with each level increasing in difficulty. The grid size should decrease in between each level. The snake should require 10 apples to get to the next levels. Once on the third level, stay keeping track of apples, i will have a win condition later. tehre should be different variables for the number of pples required for each level for later adjustments. Reset the snakes  size, position and direction when entering a new level. Increase the snakesand monsters base movement speed with each level. You can adjust their speeds to start slower/easier than they currently are. Adjust the snake and monster's spawn positions and patrol routes to accommodate smaller grids. Regenerate food in valid locations when transitioning between levels. Preserve the total elapsed time across levels. Display the current level and apple progress. Do not modify previously written JUnit tests."
 
 Result: ACCEPTED Diff
+Verified By: Run java Main.java. All three levels load with the new board artwork.
+
+Went Wrong: Nothing
+
+### Entry 8 - Visual Polishing (Graphics2D artwork)
+Prompt: "Use Graphics2D to draw artwork for all characters in the game. Give the snake a head with eyes that face its current direction. Make the body visually consistent with the head. Replace the red circles with an apple drawing. Replace the yellow squares with a pineapple drawing. Give the blue patrolling monster a distinct monster appearance. Give the orange chasing monster a distinct appearance as well. Make the portals recognizable. Animate the snake and the patrolling monster; change their appearance based on movement direction. Update the legend to match the new artwork and explain how the portals work. Maintain a consistent visual style across the title, gameplay, victory and death screens. Do not change gameplay logic or existing JUnit tests."
+
+Result: ACCEPTED Diff
+    Created Art.java, a shared pure-Graphics2D sprite renderer (no image files) with one
+    palette and one drawing routine per entity: snake head (rounded, direction-facing
+    eyes + flicking tongue) and matching body segments, an apple, a pineapple with a
+    leaf crown, the blue horned patrolling monster, the orange spiky chasing monster
+    (angry brows + fangs), and a glowing teal vortex portal. Creatures are drawn
+    facing RIGHT and rotated to the movement direction so square bodies stay
+    grid-aligned while faces point where they move. GamePanel now paints every entity
+    through Art, adds a fast repaint-only Timer (~25 fps) to phase the bob/flick/swirl
+    animations off the game tick, and tracks each monster's previous tile to derive its
+    facing (the backend exposes no facing direction). TitlePanel's legend swatches are
+    replaced with the real Art sprites and a portal row, and the instructions card
+    gains a portal explanation (head teleports to a different portal, used portal
+    relocates). EndPanel shows a large Art mascot (snake head on a win, chaser on a
+    loss) so all four screens share one visual style.
+
+Verified By: Compiled all sources with javac (0 errors) and ran the full JUnit suite via
+    lib/junit-platform-console-standalone: 60 tests found, 60 successful, 0 failed.
+    No backend class or test file was modified, so gameplay logic is unchanged.
+
+Went Wrong: Initial Art.java draft had type errors (duplicate APPLE constant, invalid
+    4-arg RadialGradientPaint, double BasicStroke widths, clipOval on Graphics2D); all
+    fixed (KIND_* renames, 6-arg radial paints, float casts, Ellipse2D clips).

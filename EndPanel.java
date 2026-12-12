@@ -107,6 +107,8 @@ class EndPanel extends JPanel {
 
         column.add(buildHeadline(won));
         column.add(Box.createVerticalStrut(14));
+        column.add(buildMascot(won));
+        column.add(Box.createVerticalStrut(10));
         column.add(buildMessage(won));
         column.add(Box.createVerticalStrut(24));
         column.add(buildStatsCard(won, level, apples, elapsedMillis));
@@ -133,6 +135,34 @@ class EndPanel extends JPanel {
         headline.setForeground(TEXT_LIGHT);
         headline.setAlignmentX(CENTER_ALIGNMENT);
         return headline;
+    }
+
+    /*
+     * A large mascot sprite under the headline, drawn with the same shared Art
+     * artwork as the board: the proud snake head on a win, the catching chaser
+     * monster on a loss. Kept consistent with the rest of the game's look.
+     */
+    private JComponent buildMascot(boolean won) {
+        final String kind = won ? Art.KIND_SNAKE : Art.KIND_CHASE;
+        final Direction facing = won ? Direction.RIGHT : Direction.DOWN;
+        JComponent icon = new JComponent() {
+            {
+                setPreferredSize(new Dimension(72, 72));
+            }
+
+            @Override
+            protected void paintComponent(Graphics g) {
+                super.paintComponent(g);
+                Graphics2D g2 = (Graphics2D) g.create();
+                g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
+                        RenderingHints.VALUE_ANTIALIAS_ON);
+                Art.drawKind(g2, kind, 0, 0, 72, facing, 0L);
+                g2.dispose();
+            }
+        };
+        icon.setOpaque(false);
+        icon.setAlignmentX(CENTER_ALIGNMENT);
+        return icon;
     }
 
     /*

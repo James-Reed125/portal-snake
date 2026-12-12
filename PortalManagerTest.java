@@ -341,4 +341,333 @@ public class PortalManagerTest {
         // Body should be at (4,8) — it followed, not teleported.
         assertEquals(new Coord(4, 8), state.getCharacter().getSegments().get(1));
     }
+
+    // ─── Portal Respawn Tests ────────────────────────────────────────────────
+
+    /**
+     * markEntryPortal sets the pending state so hasPendingRespawn is true and
+     * getPendingRespawnIndex returns the marked index.
+     */
+    @Test
+    public void testMarkEntryPortalSetsPendingState() {
+        PortalManager portals = new PortalManager(new Random(1L));
+        portals.setPortals(new Coord(5, 8), new Coord(10, 3), new Coord(10, 10));
+        assertFalse(portals.hasPendingRespawn());
+        assertEquals(-1, portals.getPendingRespawnIndex());
+
+        portals.markEntryPortal(0);
+        assertTrue(portals.hasPendingRespawn());
+        assertEquals(0, portals.getPendingRespawnIndex());
+    }
+
+    /**
+     * markEntryPortal rejects invalid indices.
+     */
+    @Test
+    public void testMarkEntryPortalRejectsInvalidIndex() {
+        PortalManager portals = new PortalManager(new Random(1L));
+        portals.setPortals(new Coord(5, 8), new Coord(10, 3), new Coord(10, 10));
+        assertThrows(IllegalArgumentException.class, () -> portals.markEntryPortal(-1));
+        assertThrows(IllegalArgumentException.class, () -> portals.markEntryPortal(3));
+    }
+
+    /**
+     * isEntryPortalOccupied returns true when a snake segment is on the pending
+     * portal tile and false when all segments have cleared it.
+     */
+    @Test
+    public void testIsEntryPortalOccupied() {
+        PortalManager portals = new PortalManager(new Random(1L));
+        portals.setPortals(new Coord(5, 8), new Coord(10, 3), new Coord(10, 10));
+        portals.markEntryPortal(0);
+
+        // Snake body still at (5,8) — the entry portal tile.
+        java.util.List<Coord> segments = java.util.List.of(new Coord(10, 3), new Coord(5, 8));
+        assertTrue(portals.isEntryPortalOccupied(segments));
+
+        // Snake has moved on; no segment at (5,8).
+        segments = java.util.List.of(new Coord(11, 3), new Coord(10, 3));
+        assertFalse(portals.isEntryPortalOccupied(segments));
+    }
+
+    /**
+     * isEntryPortalOccupied throws when no respawn is pending.
+     */
+    @Test
+    public void testIsEntryPortalOccupiedThrowsWhenNoPending() {
+        PortalManager portals = new PortalManager(new Random(1L));
+        portals.setPortals(new Coord(5, 8), new Coord(10, 3), new Coord(10, 10));
+        assertThrows(IllegalStateException.class,
+                () -> portals.isEntryPortalOccupied(java.util.List.of(new Coord(5, 8))));
+    }
+
+    /**
+     * respawnEntryPortal relocates the marked portal to a new tile while leaving
+     * the other two portals in their original positions.
+     */
+    @Test
+    public void testRespawnEntryPortalRelocatesOnlyEntry() {
+        PortalManager portals = new PortalManager(new Random(42L));
+        portals.setPortals(new Coord(5, 8), new Coord(10, 3), new Coord(10, 10));
+        Coord p1 = portals.getPortal(1);
+        Coord p2 = portals.getPortal(2);
+        portals.markEntryPortal(0);
+
+        Set<Coord> blocked = new HashSet<>(java.util.List.of(new Coord(10, 3), new Coord(11, 3)));
+        Coord newTile = portals.respawnEntryPortal(15, blocked);
+
+        // The other two portals are unchanged.
+        assertEquals(p1, portals.getPortal(1));
+        assertEquals(p2, portals.getPortal(2));
+        // The relocated portal is at the returned tile.
+        assertEquals(newTile, portals.getPortal(0));
+        // Pending state is cleared.
+        assertFalse(portals.hasPendingRespawn());
+    }
+
+    /**
+     * respawnEntryPortal never places the new portal on a blocked tile, on the
+     * other two portals, or within MIN_WALL_DISTANCE of any wall.
+     */
+    @Test
+    public void testRespawnEntryPortalAvoidsBlockedAndOtherPortals() {
+        PortalManager portals = new PortalManager(new Random(99L));
+        portals.setPortals(new Coord(5, 8), new Coord(10, 3), new Coord(10, 10));
+        portals.markEntryPortal(0);
+
+        Set<Coord> blocked = new HashSet<>();
+        blocked.add(new Coord(5, 8)); // old entry position (snake still there conceptually)
+        blocked.add(new Coord(6, 8));
+        blocked.add(new Coord(7, 8));
+
+        Coord newTile = portals.respawnEntryPortal(15, blocked);
+
+        assertFalse(blocked.contains(newTile), "new portal on blocked tile");
+        assertNotEquals(portals.getPortal(1), newTile, "new portal overlaps portal 1");
+        assertNotEquals(portals.getPortal(2), newTile, "new portal overlaps portal 2");
+        int min = PortalManager.MIN_WALL_DISTANCE;
+        int size = 15;
+        assertTrue(newTile.getX() >= min && newTile.getX() <= size - 1 - min,
+                "new portal too close to wall (x=" + newTile.getX() + ")");
+        assertTrue(newTile.getY() >= min && newTile.getY() <= size - 1 - min,
+                "new portal too close to wall (y=" + newTile.getY() + ")");
+    }
+
+    /**
+     * respawnEntryPortal works correctly on all three grid sizes (15, 13, 11).
+     */
+    @Test
+    public void testRespawnEntryPortalAllGridSizes() {
+        int[] sizes = {15, 13, 11};
+        for (int size : sizes) {
+            PortalManager portals = new PortalManager(new Random(7L));
+            int min = PortalManager.MIN_WALL_DISTANCE;
+            // Pick three valid, distinct, non-overlapping portals for this size.
+            int mid = size / 2;
+            portals.setPortals(
+                    new Coord(min, mid),
+                    new Coord(size - 1 - min, mid),
+                    new Coord(mid, min));
+            portals.markEntryPortal(0);
+
+            Set<Coord> blocked = new HashSet<>();
+            Coord newTile = portals.respawnEntryPortal(size, blocked);
+
+            int max = size - 1 - min;
+            assertTrue(newTile.getX() >= min && newTile.getX() <= max,
+                    "size=" + size + " new portal x=" + newTile.getX() + " out of bounds");
+            assertTrue(newTile.getY() >= min && newTile.getY() <= max,
+                    "size=" + size + " new portal y=" + newTile.getY() + " out of bounds");
+            assertFalse(blocked.contains(newTile));
+            assertFalse(portals.getPortal(1).equals(newTile), "overlaps portal 1");
+            assertFalse(portals.getPortal(2).equals(newTile), "overlaps portal 2");
+        }
+    }
+
+    /**
+     * respawnEntryPortal throws when no respawn is pending.
+     */
+    @Test
+    public void testRespawnEntryPortalThrowsWhenNoPending() {
+        PortalManager portals = new PortalManager(new Random(1L));
+        portals.setPortals(new Coord(5, 8), new Coord(10, 3), new Coord(10, 10));
+        assertThrows(IllegalStateException.class,
+                () -> portals.respawnEntryPortal(15, new HashSet<>()));
+    }
+
+    /**
+     * respawnEntryPortal throws NullPointerException when blocked is null.
+     */
+    @Test
+    public void testRespawnEntryPortalNullBlockedThrows() {
+        PortalManager portals = new PortalManager(new Random(1L));
+        portals.setPortals(new Coord(5, 8), new Coord(10, 3), new Coord(10, 10));
+        portals.markEntryPortal(0);
+        assertThrows(NullPointerException.class,
+                () -> portals.respawnEntryPortal(15, null));
+    }
+
+    /**
+     * spawn() clears any pending respawn state.
+     */
+    @Test
+    public void testSpawnClearsPendingRespawn() {
+        PortalManager portals = new PortalManager(new Random(1L));
+        portals.spawn(15, new HashSet<>());
+        portals.markEntryPortal(0);
+        assertTrue(portals.hasPendingRespawn());
+        // Re-spawning clears the pending state.
+        portals.spawn(15, new HashSet<>());
+        assertFalse(portals.hasPendingRespawn());
+    }
+
+    /**
+     * setPortals() clears any pending respawn state.
+     */
+    @Test
+    public void testSetPortalsClearsPendingRespawn() {
+        PortalManager portals = new PortalManager(new Random(1L));
+        portals.spawn(15, new HashSet<>());
+        portals.markEntryPortal(1);
+        assertTrue(portals.hasPendingRespawn());
+        portals.setPortals(new Coord(3, 3), new Coord(10, 10), new Coord(5, 5));
+        assertFalse(portals.hasPendingRespawn());
+    }
+
+    /**
+     * Integration: when the snake's head enters a portal via the controller, the
+     * body always trails behind the head, so no body segment is on the entry tile
+     * at the moment of teleport. The entry portal respawns in the SAME tick.
+     * The relocated portal avoids all snake segments and food; the other two
+     * portals remain in their original positions.
+     */
+    @Test
+    public void testPortalRespawnInController() {
+        GameState state = freshState();
+        PortalManager portals = state.getPortals();
+        // Portal 0 at (5,8) — directly in the snake's path (head at (4,8) RIGHT).
+        // Portal 1 at (10,3), Portal 2 at (10,10).
+        portals.setPortals(new Coord(5, 8), new Coord(10, 3), new Coord(10, 10));
+        Coord originalP1 = portals.getPortal(1);
+        Coord originalP2 = portals.getPortal(2);
+        MovementController controller = new MovementController(state);
+        controller.onKeyPress(Direction.RIGHT);
+
+        // Tick 1: head advances to (5,8), teleports to portal 1 or 2.
+        // Body shifts from (3,8) to (4,8). No segment is on (5,8), so the
+        // entry portal respawns immediately in this same tick.
+        controller.tick();
+        assertFalse(portals.hasPendingRespawn(),
+                "entry portal should have respawned in the same tick the body cleared it");
+        // Portal 0 is no longer at (5,8).
+        assertNotEquals(new Coord(5, 8), portals.getPortal(0));
+        // The other two portals are unchanged.
+        assertEquals(originalP1, portals.getPortal(1));
+        assertEquals(originalP2, portals.getPortal(2));
+        // The new portal 0 position does not overlap any snake segment or food.
+        Coord newP0 = portals.getPortal(0);
+        SnakeCharacter character = state.getCharacter();
+        assertFalse(character.occupies(newP0), "new portal overlaps snake");
+        assertFalse(state.getFood().getApples().contains(newP0), "new portal overlaps apple");
+        assertNotEquals(state.getFood().getPineapple(), newP0, "new portal overlaps pineapple");
+    }
+
+    /**
+     * With a longer snake (5 tiles), the body still clears the entry portal in
+     * the same tick as the teleport because the body trails behind the head.
+     * The respawn is immediate and the new tile avoids all segments.
+     */
+    @Test
+    public void testPortalRespawnLongSnakeImmediate() {
+        GameState state = new GameState(15,
+                new SnakeCharacter(4, 8, 5, Direction.RIGHT));
+        PortalManager portals = new PortalManager(new Random(42L));
+        state.setPortals(portals);
+        // Place portal 0 at (5,8) — the tile the head will step onto.
+        portals.setPortals(new Coord(5, 8), new Coord(10, 3), new Coord(10, 10));
+
+        SnakeCharacter character = state.getCharacter();
+        // Head at (4,8), body: (3,8),(2,8),(1,8),(0,8).
+        // Advance: head -> (5,8), body shifts to (4,8),(3,8),(2,8),(1,8).
+        character.advance();
+        assertEquals(new Coord(5, 8), character.getHead());
+        int entryIdx = portals.getPortalIndex(character.getHead());
+        assertEquals(0, entryIdx);
+        int exitIdx = portals.randomOtherPortal(entryIdx);
+        character.setSegment(0, portals.getPortal(exitIdx));
+        portals.markEntryPortal(entryIdx);
+
+        // No body segment is on (5,8) — the body was at (4,8),(3,8),(2,8),(1,8).
+        // The respawn should trigger immediately.
+        assertTrue(portals.hasPendingRespawn());
+        assertFalse(portals.isEntryPortalOccupied(character.getSegments()),
+                "body should not be on entry portal after head teleports");
+
+        Set<Coord> blocked = new HashSet<>(character.getSegments());
+        Coord newTile = portals.respawnEntryPortal(15, blocked);
+        assertNotEquals(new Coord(5, 8), newTile, "new portal should not be at old entry position");
+        assertFalse(portals.hasPendingRespawn());
+        // New portal avoids all snake segments.
+        for (Coord seg : character.getSegments()) {
+            assertNotEquals(seg, newTile, "new portal overlaps snake segment");
+        }
+    }
+
+    /**
+     * Portals regenerated on restart avoid monster positions.
+     */
+    @Test
+    public void testRestartPortalsAvoidMonsters() {
+        GameState state = freshState();
+        // Install monsters so the blocked set includes them on restart.
+        SnakeCharacter character = state.getCharacter();
+        FoodBoard food = state.getFood();
+        Monster monster = Monster.spawnRandom(character, food, new Random(5L));
+        state.setMonster(monster);
+        DynamicMonster dynamic = DynamicMonster.spawnRandom(15, character, food,
+                monster, new Random(5L));
+        state.setDynamicMonster(dynamic);
+
+        MovementController controller = new MovementController(state);
+        controller.restart();
+
+        PortalManager portals = state.getPortals();
+        Monster newMonster = state.getMonster();
+        DynamicMonster newDynamic = state.getDynamicMonster();
+        for (Coord p : portals.getPortals()) {
+            assertNotEquals(newMonster.getPosition(), p,
+                    "portal overlaps patrolling monster after restart");
+            assertNotEquals(newDynamic.getPosition(), p,
+                    "portal overlaps dynamic monster after restart");
+        }
+    }
+
+    /**
+     * Portals regenerated on level-up avoid monster positions on the new grid.
+     */
+    @Test
+    public void testLevelUpPortalsAvoidMonsters() {
+        GameState state = freshState();
+        SnakeCharacter character = state.getCharacter();
+        FoodBoard food = state.getFood();
+        Monster monster = Monster.spawnRandom(character, food, new Random(5L));
+        state.setMonster(monster);
+        DynamicMonster dynamic = DynamicMonster.spawnRandom(15, character, food,
+                monster, new Random(5L));
+        state.setDynamicMonster(dynamic);
+
+        MovementController controller = new MovementController(state);
+        // Force the apple goal to trigger a level-up on next apple, or just skip.
+        controller.skipToNextLevel();
+
+        PortalManager portals = state.getPortals();
+        Monster newMonster = state.getMonster();
+        DynamicMonster newDynamic = state.getDynamicMonster();
+        for (Coord p : portals.getPortals()) {
+            assertNotEquals(newMonster.getPosition(), p,
+                    "portal overlaps patrolling monster after level-up");
+            assertNotEquals(newDynamic.getPosition(), p,
+                    "portal overlaps dynamic monster after level-up");
+        }
+    }
 }

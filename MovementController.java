@@ -281,6 +281,15 @@ public class MovementController {
             if (entryIdx >= 0) {
                 int exitIdx = portals.randomOtherPortal(entryIdx);
                 character.setSegment(0, portals.getPortal(exitIdx));
+                portals.markEntryPortal(entryIdx);
+            }
+            // Once the snake's body has fully left the entry portal tile,
+            // relocate that portal to a new valid position. The exit portal
+            // remains where it is.
+            if (portals.hasPendingRespawn()
+                    && !portals.isEntryPortalOccupied(character.getSegments())) {
+                Set<Coord> blocked = buildPortalBlockedSet();
+                portals.respawnEntryPortal(state.getGridSize(), blocked);
             }
         }
         // Resolve food under the snake's new head.
@@ -518,9 +527,6 @@ public class MovementController {
         FoodBoard food = new FoodBoard(state.getGridSize(), character);
         state.setFood(food);
 
-        // Spawn fresh portals for the new run.
-        spawnPortals();
-
         // Default (constructor-equivalent) monster placement, mirroring Main's
         // initial 3-arg patroller and 5-arg chaser spawns.
         Monster monster = Monster.spawnRandom(character, food, monsterRandom);
@@ -528,6 +534,10 @@ public class MovementController {
         DynamicMonster dynamic = DynamicMonster.spawnRandom(state.getGridSize(), character,
                 food, monster, dynamicMonsterRandom);
         state.setDynamicMonster(dynamic);
+
+        // Spawn fresh portals for the new run, after all monsters are placed
+        // so the blocked set includes their tiles.
+        spawnPortals();
 
         // Default (constructor-equivalent) speeds and cleared step accumulators.
         tickIntervalMillis = DEFAULT_TICK_INTERVAL_MILLIS;
@@ -586,7 +596,6 @@ public class MovementController {
         FoodBoard food = state.getFood();
         character.reset();
         food.reset();
-        spawnPortals();
         boostRemainingMillis = 0;
         running = false;
         status = Status.LOST;
@@ -605,22 +614,43 @@ public class MovementController {
             dynamic.respawn(character, food, monster, dynamicMonsterRandom);
             dynamicElapsedMillis = 0;
         }
+        // Spawn fresh portals after all entities are placed so the blocked set
+        // includes monster tiles.
+        spawnPortals();
     }
 
     /*
-     * Spawns three new portals on the current grid, avoiding all snake segments
-     * and food tiles. Does nothing if no PortalManager is installed on the state.
+     * Spawns three new portals on the current grid, avoiding all snake segments,
+     * food tiles, and monster positions. Does nothing if no PortalManager is
+     * installed on the state.
      */
     private void spawnPortals() {
         PortalManager portals = state.getPortals();
         if (portals == null) {
             return;
         }
+        portals.spawn(state.getGridSize(), buildPortalBlockedSet());
+    }
+
+    /*
+     * Builds the set of tiles that must not receive a portal: all snake segments,
+     * all apples, the pineapple, and the current positions of both monsters (if
+     * present). Used by both full portal spawns and single-portal respawns.
+     */
+    private Set<Coord> buildPortalBlockedSet() {
         SnakeCharacter character = state.getCharacter();
         FoodBoard food = state.getFood();
         Set<Coord> blocked = new HashSet<>(character.getSegments());
         blocked.addAll(food.getApples());
         blocked.add(food.getPineapple());
-        portals.spawn(state.getGridSize(), blocked);
+        Monster monster = state.getMonster();
+        if (monster != null) {
+            blocked.add(monster.getPosition());
+        }
+        DynamicMonster dynamic = state.getDynamicMonster();
+        if (dynamic != null) {
+            blocked.add(dynamic.getPosition());
+        }
+        return blocked;
     }
 }

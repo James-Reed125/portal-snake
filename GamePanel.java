@@ -1,6 +1,7 @@
 import javax.swing.*;
 import java.awt.*;
 import java.awt.event.KeyEvent;
+import java.util.List;
 
 /**
  * GamePanel class
@@ -33,6 +34,17 @@ class GamePanel extends JPanel {
     private final MovementController controller;
     // Swing timer used purely as a scheduler that drives controller.tick()
     private final Timer tickTimer;
+    // Fast paint-only timer that drives the continuous sprite animation
+    // (head bob, tongue flick, portal swirl) independent of game logic.
+    private final Timer animTimer;
+    // Monster facing is derived from the delta between consecutive tiles and
+    // LATCHED, so a monster keeps facing the direction it last traveled while
+    // it sits on a tile between moves (the backend exposes no facing
+    // direction of its own). The latches reset at the start of each run.
+    private Coord lastMonsterTile = null;
+    private Coord lastDynamicTile = null;
+    private Direction monsterFacing = Direction.RIGHT;
+    private Direction dynamicFacing = Direction.UP;
     // True once the player has left the title screen (startGame() was called).
     // Until then the tick timer is stopped and the arrow keys are unbound, so
     // the snake, monsters, and elapsed clock all stay frozen behind the title.
@@ -55,24 +67,8 @@ class GamePanel extends JPanel {
     private static final Color LIGHT_GREEN = Color.decode("#4c9a45");
     private static final Color DARK_GREEN = Color.decode("#438a3d");
 
-    // Character colors: a purple head and a slightly darker purple body so the
-    // two tiles are visually distinguishable.
-    private static final Color HEAD_COLOR = Color.decode("#9b3fc4");
-    private static final Color BODY_COLOR = Color.decode("#6e2b91");
-
-    // Food colors: apples are red, the pineapple is yellow. (Placeholder fills;
-    // sprite images are added later.)
-    private static final Color APPLE_COLOR = Color.decode("#e23b3b");
-    private static final Color PINEAPPLE_COLOR = Color.decode("#f4d03f");
-
-    // The patrolling opponent is rendered blue (placeholder fill for now).
-    private static final Color MONSTER_COLOR = Color.decode("#2f6fd0");
-
-    // The chasing (dynamic) opponent is rendered orange (placeholder fill).
-    private static final Color DYNAMIC_MONSTER_COLOR = Color.decode("#e67e22");
-
-    // Portals are rendered brown (placeholder fill).
-    private static final Color PORTAL_COLOR = Color.decode("#8B4513");
+    // All sprite artwork (snake, food, monsters, portals) is drawn by the
+    // shared Art class so the board matches the title legend and end screens.
 
     // HUD text colors for the apples-consumed counter.
     private static final Color TEXT_COLOR = Color.WHITE;
@@ -111,6 +107,9 @@ class GamePanel extends JPanel {
             updateClockState();
             repaint();
         });
+        // ~25 fps repaint for the time-based sprite animation. Purely visual;
+        // it never calls controller.tick().
+        animTimer = new Timer(40, e -> repaint());
         // NOTE: the tick timer is deliberately NOT started here and the arrow keys
         // are NOT yet bound. Gameplay (snake, monsters, and the elapsed clock) must
         // stay frozen until the player leaves the title screen via startGame().
@@ -130,8 +129,13 @@ class GamePanel extends JPanel {
             installKeyBindings();
         }
         resetClock();
+        lastMonsterTile = null;
+        lastDynamicTile = null;
+        monsterFacing = Direction.RIGHT;
+        dynamicFacing = Direction.UP;
         tickTimer.setDelay(controller.getEffectiveTickIntervalMillis());
         tickTimer.start();
+        animTimer.start();
         // Pull focus onto the board so the arrows respond immediately, even
         // though focus was on the Start button a moment earlier.
         requestFocusInWindow();
@@ -299,6 +303,7 @@ class GamePanel extends JPanel {
      */
     private void onRunEnded(Status end) {
         tickTimer.stop();
+        animTimer.stop();
         freezeClock();
         repaint();
         if (endListener != null) {
@@ -363,16 +368,41 @@ class GamePanel extends JPanel {
         // Center the square board inside the panel
         int originX = (getWidth() - boardPixels) / 2;
         int originY = (getHeight() - boardPixels) / 2;
+        // Real-time clock that phases every animated sprite (bob, flick, swirl).
+        long timeMs = System.currentTimeMillis();
 
         drawGrid(g2, originX, originY, cellSize);
-        drawPortals(g2, originX, originY, cellSize);
+        drawPortals(g2, originX, originY, cellSize, timeMs);
         drawFood(g2, originX, originY, cellSize);
-        drawMonster(g2, originX, originY, cellSize);
-        drawDynamicMonster(g2, originX, originY, cellSize);
-        drawCharacter(g2, originX, originY, cellSize);
+        drawMonster(g2, originX, originY, cellSize, timeMs);
+        drawDynamicMonster(g2, originX, originY, cellSize, timeMs);
+        drawCharacter(g2, originX, originY, cellSize, timeMs);
         drawCounter(g2);
         drawClock(g2);
         drawSkipHint(g2);
+    }
+
+    /*
+     * Derives the facing direction from the move between the previous tile and
+     * the current one. Callers invoke this only when the tile actually changed
+     * and latch the result, so a monster keeps facing the direction it last
+     * traveled while it sits still between moves. A diagonal delta (for
+     * example a respawn jump) resolves to its larger axis; the fallback covers
+     * the degenerate zero-delta case.
+     */
+    private static Direction facingDelta(Coord prev, Coord cur, Direction fallback) {
+        if (prev == null || prev.equals(cur)) {
+            return fallback;
+        }
+        int dx = cur.getX() - prev.getX();
+        int dy = cur.getY() - prev.getY();
+        if (dx != 0 && Math.abs(dx) >= Math.abs(dy)) {
+            return dx > 0 ? Direction.RIGHT : Direction.LEFT;
+        }
+        if (dy != 0) {
+            return dy > 0 ? Direction.DOWN : Direction.UP;
+        }
+        return fallback;
     }
 
     /*
@@ -396,18 +426,18 @@ class GamePanel extends JPanel {
     }
 
     /*
-     * Draws the three teleport portals as brown squares on their tiles.
+     * Draws the three teleport portals as glowing teal vortex rings.
      */
-    private void drawPortals(Graphics2D g2, int originX, int originY, int cellSize) {
+    private void drawPortals(Graphics2D g2, int originX, int originY, int cellSize,
+                             long timeMs) {
         PortalManager portals = state.getPortals();
         if (portals == null || !portals.isSpawned()) {
             return;
         }
-        g2.setColor(PORTAL_COLOR);
         for (Coord c : portals.getPortals()) {
             int px = originX + c.getX() * cellSize;
             int py = originY + c.getY() * cellSize;
-            g2.fillRect(px, py, cellSize, cellSize);
+            Art.drawPortal(g2, px, py, cellSize, timeMs);
         }
     }
 
@@ -428,82 +458,86 @@ class GamePanel extends JPanel {
     }
 
     /*
-     * Draws the apples (red) and the pineapple (yellow). Each is inset slightly
-     * from its tile so the checkerboard border stays visible behind it.
+     * Draws the apples and the pineapple using the shared Art artwork. Each
+     * sprite paints inside its tile with its own built-in margins, so the
+     * checkerboard border stays visible behind it.
      */
     private void drawFood(Graphics2D g2, int originX, int originY, int cellSize) {
         FoodBoard food = state.getFood();
-        int inset = Math.max(1, cellSize / 6);
-        int size = cellSize - 2 * inset;
-
-        g2.setColor(APPLE_COLOR);
         for (Coord c : food.getApples()) {
-            int px = originX + c.getX() * cellSize + inset;
-            int py = originY + c.getY() * cellSize + inset;
-            g2.fillOval(px, py, size, size);
+            int px = originX + c.getX() * cellSize;
+            int py = originY + c.getY() * cellSize;
+            Art.drawApple(g2, px, py, cellSize);
         }
 
-        g2.setColor(PINEAPPLE_COLOR);
         Coord pine = food.getPineapple();
-        int px = originX + pine.getX() * cellSize + inset;
-        int py = originY + pine.getY() * cellSize + inset;
-        g2.fillRect(px, py, size, size);
+        int px = originX + pine.getX() * cellSize;
+        int py = originY + pine.getY() * cellSize;
+        Art.drawPineapple(g2, px, py, cellSize);
     }
 
     /*
-     * Draws the patrolling monster (if present) as a blue diamond inset from
-     * the tile edges so it looks distinct from the square snake tiles.
+     * Draws the patrolling monster (if present) as a blue horned blob. Its
+     * facing is latched to the direction of its last tile-to-tile move, so the
+     * face correctly points down the patrol loop across direction changes and
+     * stays put on the frames where it is not moving.
      */
-    private void drawMonster(Graphics2D g2, int originX, int originY, int cellSize) {
+    private void drawMonster(Graphics2D g2, int originX, int originY, int cellSize,
+                             long timeMs) {
         Monster monster = state.getMonster();
         if (monster == null) {
             return;
         }
         Coord c = monster.getPosition();
-        int inset = Math.max(1, cellSize / 5);
-        int cx = originX + c.getX() * cellSize + cellSize / 2;
-        int cy = originY + c.getY() * cellSize + cellSize / 2;
-        int r = cellSize / 2 - inset;
-        // Diamond shape (rotated square) centered in the tile.
-        int[] xPoints = {cx, cx + r, cx, cx - r};
-        int[] yPoints = {cy - r, cy, cy + r, cy};
-        g2.setColor(MONSTER_COLOR);
-        g2.fillPolygon(xPoints, yPoints, 4);
+        if (lastMonsterTile == null || !lastMonsterTile.equals(c)) {
+            monsterFacing = facingDelta(lastMonsterTile, c, monsterFacing);
+            lastMonsterTile = c;
+        }
+        int px = originX + c.getX() * cellSize;
+        int py = originY + c.getY() * cellSize;
+        Art.drawPatrolMonster(g2, px, py, cellSize, monsterFacing, timeMs);
     }
 
     /*
-     * Draws the chasing (dynamic) monster (if present) as an orange triangle
-     * inset from the tile edges, visually distinct from the blue patrolling
-     * monster's diamond and the square snake/food tiles.
+     * Draws the chasing (dynamic) monster (if present) as an orange spiky star
+     * that faces the tile it is chasing toward. Like the patrol monster, its
+     * facing is latched from the last actual move.
      */
-    private void drawDynamicMonster(Graphics2D g2, int originX, int originY, int cellSize) {
+    private void drawDynamicMonster(Graphics2D g2, int originX, int originY, int cellSize,
+                                    long timeMs) {
         DynamicMonster dynamic = state.getDynamicMonster();
         if (dynamic == null) {
             return;
         }
         Coord c = dynamic.getPosition();
-        int inset = Math.max(1, cellSize / 5);
-        int left = originX + c.getX() * cellSize + inset;
-        int top = originY + c.getY() * cellSize + inset;
-        int size = cellSize - 2 * inset;
-        // Upward-pointing triangle centered in the tile.
-        int[] xPoints = {left + size / 2, left + size, left};
-        int[] yPoints = {top, top + size, top + size};
-        g2.setColor(DYNAMIC_MONSTER_COLOR);
-        g2.fillPolygon(xPoints, yPoints, 3);
+        if (lastDynamicTile == null || !lastDynamicTile.equals(c)) {
+            dynamicFacing = facingDelta(lastDynamicTile, c, dynamicFacing);
+            lastDynamicTile = c;
+        }
+        int px = originX + c.getX() * cellSize;
+        int py = originY + c.getY() * cellSize;
+        Art.drawChaseMonster(g2, px, py, cellSize, dynamicFacing, timeMs);
     }
 
     /*
-     * Draws the character tiles. The head is colored differently from the
-     * body so its two tiles are visually distinct.
+     * Draws the snake: matching purple body segments plus a rounded head whose
+     * eyes and tongue face the current direction of travel. The tail is drawn
+     * first and the head last so the head overlaps the segment behind it.
      */
-    private void drawCharacter(Graphics2D g2, int originX, int originY, int cellSize) {
+    private void drawCharacter(Graphics2D g2, int originX, int originY, int cellSize,
+                               long timeMs) {
         SnakeCharacter character = state.getCharacter();
-        for (Coord c : character.getSegments()) {
-            g2.setColor(character.isHead(c) ? HEAD_COLOR : BODY_COLOR);
+        List<Coord> segments = character.getSegments();
+        Direction facing = character.getDirection();
+        for (int k = segments.size() - 1; k >= 0; k--) {
+            Coord c = segments.get(k);
             int px = originX + c.getX() * cellSize;
             int py = originY + c.getY() * cellSize;
-            g2.fillRect(px, py, cellSize, cellSize);
+            if (k == 0) {
+                Art.drawSnakeHead(g2, px, py, cellSize, facing, timeMs);
+            } else {
+                Art.drawSnakeBody(g2, px, py, cellSize, timeMs);
+            }
         }
     }
 

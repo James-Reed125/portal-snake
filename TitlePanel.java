@@ -45,13 +45,9 @@ class TitlePanel extends JPanel {
     private static final Color BTN_ROLLOVER = Color.decode("#5fb856");
     private static final Color BTN_TEXT = Color.WHITE;
 
-    // Legend swatch colors mirror the exact fills GamePanel renders, so the menu
-    // teaches the same visual vocabulary the player sees on the board.
-    private static final Color SNAKE_COLOR = Color.decode("#9b3fc4");
-    private static final Color APPLE_COLOR = Color.decode("#e23b3b");
-    private static final Color PINEAPPLE_COLOR = Color.decode("#f4d03f");
-    private static final Color PATROL_MONSTER_COLOR = Color.decode("#2f6fd0");
-    private static final Color CHASE_MONSTER_COLOR = Color.decode("#e67e22");
+    // Legend icons are the real sprites themselves, painted by the shared Art
+    // class at a fixed size, so the menu teaches exactly what the board shows.
+    private static final int LEGEND_ICON_SIZE = 24;
 
     /**
      * Builds the title screen.
@@ -141,6 +137,14 @@ class TitlePanel extends JPanel {
         styleBody(boost);
         body.add(boost);
 
+        JLabel portals = new JLabel(
+                "<html>Step on a glowing <b><font color='#35e0d0'>teal portal</font>"
+                        + "</b> and your head <b>teleports to a different portal</b> "
+                        + "&mdash; a quick way to slip past a monster. The portal you "
+                        + "used then relocates to a new spot.</html>");
+        styleBody(portals);
+        body.add(portals);
+
         body.add(Box.createVerticalStrut(8));
 
         // Movement row: arrow-key diagram on the left, label text on the right.
@@ -199,8 +203,9 @@ class TitlePanel extends JPanel {
     }
 
     /*
-     * Color/shape legend mapping each on-board sprite to its meaning, using the
-     * same colors and simple shapes the board renders.
+     * Legend mapping each on-board sprite to its meaning. Each swatch is the
+     * actual sprite (painted by Art), so the menu and the board share one
+     * exact visual vocabulary.
      */
     private JComponent buildLegendCard() {
         JPanel card = new JPanel(new GridBagLayout());
@@ -214,17 +219,21 @@ class TitlePanel extends JPanel {
         header.insets = new Insets(0, 0, 10, 0);
         card.add(headingLabel("Legend"), header);
 
-        card.add(legendRow(SNAKE_COLOR, Swatch.SQUARE, "You (the snake)"),
+        card.add(legendRow(Art.KIND_SNAKE, Direction.RIGHT, "You (the snake)"),
                 legendConstraints(0, 1));
-        card.add(legendRow(APPLE_COLOR, Swatch.CIRCLE, "Apple &mdash; eat to grow"),
+        card.add(legendRow(Art.KIND_APPLE, Direction.RIGHT,
+                        "Apple &mdash; eat to grow"),
                 legendConstraints(1, 1));
-        card.add(legendRow(PINEAPPLE_COLOR, Swatch.SQUARE,
+        card.add(legendRow(Art.KIND_PINEAPPLE, Direction.RIGHT,
                         "Pineapple &mdash; 2&times; speed"),
                 legendConstraints(0, 2));
-        card.add(legendRow(CHASE_MONSTER_COLOR, Swatch.TRIANGLE, "Chaser monster"),
+        card.add(legendRow(Art.KIND_CHASE, Direction.DOWN, "Chaser monster"),
                 legendConstraints(1, 2));
-        card.add(legendRow(PATROL_MONSTER_COLOR, Swatch.DIAMOND, "Patrol monster"),
+        card.add(legendRow(Art.KIND_PATROL, Direction.RIGHT, "Patrol monster"),
                 legendConstraints(0, 3));
+        card.add(legendRow(Art.KIND_PORTAL, Direction.RIGHT,
+                        "Portal &mdash; teleport to another one"),
+                legendConstraints(1, 3));
 
         centerAlign(card);
         return card;
@@ -245,16 +254,13 @@ class TitlePanel extends JPanel {
         return gc;
     }
 
-    // The three simple shapes used to echo how each entity is drawn on board.
-    private enum Swatch { SQUARE, CIRCLE, DIAMOND, TRIANGLE }
-
     /*
-     * A legend entry: a small colored shape next to a short description.
+     * A legend entry: the real sprite next to a short description.
      */
-    private JComponent legendRow(Color color, Swatch swatch, String htmlLabel) {
+    private JComponent legendRow(String kind, Direction facing, String htmlLabel) {
         JPanel row = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
         row.setOpaque(false);
-        row.add(new SwatchIcon(color, swatch));
+        row.add(new ArtIcon(kind, facing));
         JLabel label = new JLabel("<html><font color='#bcd8c2'>" + htmlLabel + "</font></html>");
         label.setFont(label.getFont().deriveFont(Font.PLAIN, 15f));
         label.setForeground(TEXT_DIM);
@@ -263,16 +269,18 @@ class TitlePanel extends JPanel {
     }
 
     /*
-     * Tiny fixed-size icon that paints one of the legend swatch shapes.
+     * Tiny fixed-size icon that paints one of the shared Art sprites at a
+     * legend-appropriate scale. A fixed animation phase keeps the icons
+     * stable between repaints.
      */
-    private static final class SwatchIcon extends JComponent {
-        private final Color color;
-        private final Swatch swatch;
+    private static final class ArtIcon extends JComponent {
+        private final String kind;
+        private final Direction facing;
 
-        SwatchIcon(Color color, Swatch swatch) {
-            this.color = color;
-            this.swatch = swatch;
-            setPreferredSize(new Dimension(20, 20));
+        ArtIcon(String kind, Direction facing) {
+            this.kind = kind;
+            this.facing = facing;
+            setPreferredSize(new Dimension(LEGEND_ICON_SIZE, LEGEND_ICON_SIZE));
         }
 
         @Override
@@ -280,28 +288,7 @@ class TitlePanel extends JPanel {
             Graphics2D g2 = (Graphics2D) g.create();
             g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
                     RenderingHints.VALUE_ANTIALIAS_ON);
-            g2.setColor(color);
-            switch (swatch) {
-                case CIRCLE:
-                    g2.fillOval(1, 1, 17, 17);
-                    break;
-                case DIAMOND: {
-                    int[] xs = {9, 18, 9, 0};
-                    int[] ys = {0, 9, 18, 9};
-                    g2.fillPolygon(xs, ys, 4);
-                    break;
-                }
-                case TRIANGLE: {
-                    int[] xs = {9, 18, 0};
-                    int[] ys = {0, 18, 18};
-                    g2.fillPolygon(xs, ys, 3);
-                    break;
-                }
-                case SQUARE:
-                default:
-                    g2.fillRect(1, 1, 17, 17);
-                    break;
-            }
+            Art.drawKind(g2, kind, 0, 0, LEGEND_ICON_SIZE, facing, 0L);
             g2.dispose();
         }
     }
@@ -371,7 +358,7 @@ class TitlePanel extends JPanel {
     // Recursively mark every child container non-opaque so the gradient shows.
     private void setOpaqueChildren(Container parent) {
         for (Component c : parent.getComponents()) {
-            if (c instanceof JPanel && !(c instanceof SwatchIcon)) {
+            if (c instanceof JPanel) {
                 ((JComponent) c).setOpaque(false);
             }
             if (c instanceof Container) {
