@@ -27,9 +27,10 @@ import java.util.Set;
  *  - Stepping onto an apple is consumed by the {@link FoodBoard} (counter + 1,
  *    apple re-spawns) and grows the character by one tile at its back (see
  *    {@link SnakeCharacter#grow()}); stepping onto the pineapple re-spawns it and
- *    doubles the snake's speed for {@value #BOOST_DURATION_MILLIS} ms.
+ *    boosts the snake's speed 1.5&times; for {@value #BOOST_DURATION_MILLIS} ms.
  *  - Speed is adjustable via the tick interval; while a pineapple boost is
- *    active the effective interval is halved so the snake moves twice as fast.
+ *    active the effective interval is divided by 1.5 so the snake moves 50%
+ *    faster.
  *    The boost is measured in simulated time (the interval charged per tick),
  *    which keeps it deterministic and unit-testable without a real clock.
  *
@@ -128,14 +129,14 @@ public class MovementController {
 
     /**
      * Returns the number of milliseconds the GUI should actually wait between
-     * steps right now. This is the base interval halved while a pineapple boost
-     * is active (so the snake visibly moves twice as fast), clamped to the
-     * minimum interval.
+     * steps right now. This is the base interval divided by 1.5 while a
+     * pineapple boost is active (so the snake visibly moves 50% faster),
+     * clamped to the minimum interval.
      *
      * @return the effective, boost-aware step interval in milliseconds
      */
     public int getEffectiveTickIntervalMillis() {
-        int interval = isBoosted() ? tickIntervalMillis / 2 : tickIntervalMillis;
+        int interval = isBoosted() ? tickIntervalMillis * 2 / 3 : tickIntervalMillis;
         return Math.max(MIN_TICK_INTERVAL_MILLIS, interval);
     }
 
@@ -236,8 +237,8 @@ public class MovementController {
      * Food: after a successful advance, an apple under the new head is eaten
      * (counter + 1, the apple re-spawns elsewhere, and the character grows by one
      * tile at its back), and a pineapple under the new head starts a
-     * {@value #BOOST_DURATION_MILLIS} ms double-speed boost and re-spawns the
-     * pineapple elsewhere.
+     * {@value #BOOST_DURATION_MILLIS} ms 1.5&times; speed boost and re-spawns
+     * the pineapple elsewhere.
      *
      * Monster: when a {@link Monster} is present, it first patrols its fixed
      * square route according to its own independent speed (its step cadence is
@@ -292,6 +293,9 @@ public class MovementController {
                 portals.respawnEntryPortal(state.getGridSize(), blocked);
             }
         }
+        // Keep the food board's portal-avoidance set in sync with the (possibly
+        // just relocated) portals so re-spawned food never lands on a portal.
+        syncPortalTiles();
         // Resolve food under the snake's new head.
         Coord head = character.getHead();
         // Eating an apple grows the character by one tile at its back and, when it
@@ -447,6 +451,7 @@ public class MovementController {
     private void levelUp() {
         currentLevel++;
         pendingLevelUp = false;
+        boolean chaserActive = hasChaser(currentLevel);
         int size = LevelConfig.gridSize(currentLevel);
         // Idle at the new level's spawn until the player presses an arrow key.
         running = false;
@@ -471,11 +476,17 @@ public class MovementController {
                 monsterRandom, LevelConfig.monsterSpawnDistance(currentLevel));
         state.setMonster(monster);
 
-        // Rebuild the chasing monster last so its tile also avoids the new patroller.
-        DynamicMonster dynamic = DynamicMonster.spawnRandom(size, character, food,
-                monster, dynamicMonsterRandom,
-                LevelConfig.dynamicSpawnDistance(currentLevel));
-        state.setDynamicMonster(dynamic);
+        // The chasing monster only hunts on levels 2 and 3; it is absent on
+        // level 1. Rebuild it last so its tile also avoids the new patroller.
+        if (chaserActive) {
+            DynamicMonster dynamic = DynamicMonster.spawnRandom(size, character, food,
+                    monster, dynamicMonsterRandom,
+                    LevelConfig.dynamicSpawnDistance(currentLevel));
+            state.setDynamicMonster(dynamic);
+        }
+        else {
+            state.setDynamicMonster(null);
+        }
 
         // Re-tune speeds for the new (harder) level and clear step accumulators and
         // any lingering boost so the next level starts on a clean cadence.
@@ -488,6 +499,7 @@ public class MovementController {
 
         // Spawn fresh portals for the new grid.
         spawnPortals();
+        syncPortalTiles();
     }
 
     /**
@@ -497,6 +509,14 @@ public class MovementController {
      */
     public void stop() {
         running = false;
+    }
+
+    /**
+     * True when the chasing (dynamic) monster is in play on the given level:
+     * it only hunts on levels 2 and 3, so level 1 runs without it.
+     */
+    private static boolean hasChaser(int level) {
+        return level >= 2;
     }
 
     /**
@@ -526,23 +546,22 @@ public class MovementController {
 
         FoodBoard food = new FoodBoard(state.getGridSize(), character);
         state.setFood(food);
-
-        // Default (constructor-equivalent) monster placement, mirroring Main's
-        // initial 3-arg patroller and 5-arg chaser spawns.
+        // Default (constructor-equivalent) patroller placement, mirroring Main's
+        // initial 3-arg spawn. The chasing monster is absent on level 1 (it only
+        // hunts on levels 2 and 3), so restart removes it from the board.
         Monster monster = Monster.spawnRandom(character, food, monsterRandom);
         state.setMonster(monster);
-        DynamicMonster dynamic = DynamicMonster.spawnRandom(state.getGridSize(), character,
-                food, monster, dynamicMonsterRandom);
-        state.setDynamicMonster(dynamic);
+        state.setDynamicMonster(null);
 
         // Spawn fresh portals for the new run, after all monsters are placed
         // so the blocked set includes their tiles.
         spawnPortals();
+        syncPortalTiles();
 
-        // Default (constructor-equivalent) speeds and cleared step accumulators.
-        tickIntervalMillis = DEFAULT_TICK_INTERVAL_MILLIS;
-        monsterTickIntervalMillis = Monster.DEFAULT_MONSTER_TICK_MILLIS;
-        dynamicTickIntervalMillis = DynamicMonster.DEFAULT_DYNAMIC_TICK_MILLIS;
+        // Level 1 speeds (from LevelConfig) and cleared step accumulators.
+        tickIntervalMillis = LevelConfig.snakeTick(1);
+        monsterTickIntervalMillis = LevelConfig.monsterTick(1);
+        dynamicTickIntervalMillis = LevelConfig.dynamicTick(1);
         monsterElapsedMillis = 0;
         dynamicElapsedMillis = 0;
         boostRemainingMillis = 0;
@@ -617,6 +636,22 @@ public class MovementController {
         // Spawn fresh portals after all entities are placed so the blocked set
         // includes monster tiles.
         spawnPortals();
+        syncPortalTiles();
+    }
+
+    /*
+     * Refreshes the food board's set of portal tiles so apples and the
+     * pineapple never re-spawn on top of a portal. Mirrors the reverse
+     * direction of buildPortalBlockedSet() (portals avoid food).
+     */
+    private void syncPortalTiles() {
+        PortalManager portals = state.getPortals();
+        if (portals != null && portals.isSpawned()) {
+            state.getFood().setPortalTiles(new HashSet<>(portals.getPortals()));
+        }
+        else {
+            state.getFood().setPortalTiles(null);
+        }
     }
 
     /*

@@ -125,7 +125,7 @@ class TitlePanel extends JPanel {
                 "<html>Play <b>%d levels</b> &mdash; collect <b>"
                         + "<font color='#7bd88f'>%d apples</font></b> on each level"
                         + " and clear the last one to win. Grab apples to grow, but"
-                        + " dodge the two monsters &mdash; touching either one ends"
+                        + " dodge the monsters &mdash; touching either one ends"
                         + " your run.</html>",
                 LEVELS_TO_WIN, APPLES_PER_LEVEL));
         styleBody(goal);
@@ -133,9 +133,17 @@ class TitlePanel extends JPanel {
 
         JLabel boost = new JLabel(
                 "<html>Grab the <b><font color='#f4d03f'>pineapple</font></b> for a"
-                        + " <b>2&times; speed boost for 5 seconds</b>.</html>");
+                        + " <b>1.5&times; speed boost for 5 seconds</b>.</html>");
         styleBody(boost);
         body.add(boost);
+
+        JLabel chaser = new JLabel(
+                "<html>The orange <b><font color='#f5a35a'>chaser</font></b> only"
+                        + " appears on <b>levels 2 and 3</b> and moves at 40% of"
+                        + " your speed &mdash; level 1 has only the blue patrol"
+                        + " monster.</html>");
+        styleBody(chaser);
+        body.add(chaser);
 
         JLabel portals = new JLabel(
                 "<html>Step on a glowing <b><font color='#35e0d0'>teal portal</font>"
@@ -225,9 +233,10 @@ class TitlePanel extends JPanel {
                         "Apple &mdash; eat to grow"),
                 legendConstraints(1, 1));
         card.add(legendRow(Art.KIND_PINEAPPLE, Direction.RIGHT,
-                        "Pineapple &mdash; 2&times; speed"),
+                        "Pineapple &mdash; 1.5&times; speed"),
                 legendConstraints(0, 2));
-        card.add(legendRow(Art.KIND_CHASE, Direction.DOWN, "Chaser monster"),
+        card.add(legendRow(Art.KIND_CHASE, Direction.DOWN,
+                        "Chaser monster (levels 2&ndash;3)"),
                 legendConstraints(1, 2));
         card.add(legendRow(Art.KIND_PATROL, Direction.RIGHT, "Patrol monster"),
                 legendConstraints(0, 3));

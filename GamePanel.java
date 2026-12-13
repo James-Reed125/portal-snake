@@ -133,6 +133,11 @@ class GamePanel extends JPanel {
         lastDynamicTile = null;
         monsterFacing = Direction.RIGHT;
         dynamicFacing = Direction.UP;
+        // Sync the snake/monster cadences to the current level (e.g. Play
+        // Again returns to level 1 speeds) before the first tick.
+        controller.setTickIntervalMillis(LevelConfig.snakeTick(controller.getCurrentLevel()));
+        controller.setMonsterTickIntervalMillis(LevelConfig.monsterTick(controller.getCurrentLevel()));
+        controller.setDynamicTickIntervalMillis(LevelConfig.dynamicTick(controller.getCurrentLevel()));
         tickTimer.setDelay(controller.getEffectiveTickIntervalMillis());
         tickTimer.start();
         animTimer.start();
@@ -558,7 +563,7 @@ class GamePanel extends JPanel {
                 : "Apples: " + apples + " / " + goal;
         String text = "Level " + level + "    " + progress;
         if (controller.isBoosted()) {
-            text = text + "   SPEED x2";
+            text = text + "   SPEED x1.5";
         }
         drawHudChip(g2, text, 10, 10);
     }

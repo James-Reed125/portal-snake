@@ -113,11 +113,12 @@ public class FoodBoardTest {
     }
 
     /**
-     * Eating the pineapple re-spawns it elsewhere, doubles the effective speed,
-     * and the boost expires after its simulated duration without a wall hit.
+     * Eating the pineapple re-spawns it elsewhere, applies the 1.5x speed
+     * boost, and the boost expires after its simulated duration without a
+     * wall hit.
      */
     @Test
-    public void testPineappleBoostDoublesSpeedThenExpires() {
+    public void testPineappleBoostSpeedsUpThenExpires() {
         MovementController[] holder = new MovementController[1];
         // Pineapple directly ahead so the first RIGHT tick eats it.
         GameState state = stateWithFood(
@@ -134,8 +135,8 @@ public class FoodBoardTest {
         assertTrue(controller.tick(), "snake should advance onto the pineapple");
 
         assertTrue(controller.isBoosted(), "eating the pineapple should start a boost");
-        assertEquals(baseInterval / 2, controller.getEffectiveTickIntervalMillis(),
-                "boosted speed should halve the tick interval (double speed)");
+        assertEquals(baseInterval * 2 / 3, controller.getEffectiveTickIntervalMillis(),
+                "boosted speed should be 1.5x (interval divided by 1.5)");
         assertNotEquals(FIRST_HEAD, food.getPineapple(),
                 "the eaten pineapple should re-spawn elsewhere");
         assertFoodNotOverlapping(state);

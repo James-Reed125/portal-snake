@@ -62,14 +62,10 @@ public class Main {
                     state.getCharacter(), state.getFood(), new java.util.Random());
             state.setMonster(monster);
 
-            // Place the chasing (dynamic) monster on a random valid tile. It is
-            // spawned after the patrolling monster so its chosen tile also avoids
-            // the other monster, in addition to the snake (by the required
-            // distance) and every apple/pineapple.
-            DynamicMonster dynamicMonster = DynamicMonster.spawnRandom(
-                    state.getGridSize(), state.getCharacter(), state.getFood(),
-                    monster, new java.util.Random());
-            state.setDynamicMonster(dynamicMonster);
+            // NOTE: the chasing (dynamic) monster is intentionally NOT placed
+            // here. It only hunts on levels 2 and 3; MovementController.levelUp()
+            // spawns it when the player first advances to level 2, and restart()
+            // keeps level 1 chaser-free.
 
             // The backend engine owns all movement rules; the panel just feeds
             // it key events and repaints on its ticks.

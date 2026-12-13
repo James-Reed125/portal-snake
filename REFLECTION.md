@@ -1,0 +1,22 @@
+# Reflection - James Reed
+
+## Selected Decision Log Entry
+Decision 4
+## Original Prompt
+Prompt: "Now I want you to create a moving opponent. You can make thi oppnent blue for now. The compnent should move in a set square pattern. Give it its own speed that is slightly slower to the snake and independent of the snakes speed. Its square pattern is constant with every game but it can spawn anywhere on that grid as long as it is further than 3 squares from the snake and does not spawn on a apple or pinapple. if the opponent touches any part of the snake the snake dies. Reuse your existing collision reset mechanism and restore the monster to its starting position. The monstor must stay within the grade. Keep monster movement and collision logic independent of Swing. Do not modify previously written JUnit tests."
+## Initial Result and Verification
+Added a blue monster that spawns in a random location at the start of a game. It then patrols its own 4x4 grid. When the snake dies it stays patrolling that grid. The monster's collision, spawn location and movement worked successfully for what it was intended to do by Zoo. Tested with JUnit tests to make sure its spawn locations were valid (never tried patrolling outside of the grid), collision successfully killed the snake and its speed was slower than the snake's speed. When running java Main.java , I could see that the monster's patrolling loop was not what I had envisioned and knew that I should revert the change
+
+Due to me initially accepting the diff (+387 - 177) then reverting it, I do not have the actual Zoo exerpt. However, here are some lines from  Zoo's reasoning that show its misunderstanding (I spoke with a TA who said that reverting an ACCEPT can count as a REJECT for this project) - 
+    "So the square pattern is constant (a fixed-size square loop, e.g. side length K). But it "can spawn anywhere" — meaning the starting corner position varies, but the pattern shape is fixed.
+    Let me keep the square small to allow flexible spawning. A square loop with side length 4 (so perimeter covers a 4x4 region, loop length = 4*4 - 4 = 12 tiles). Let me define side length as a constant. With gridSize 15, a 4x4 square can be positioned with top-left corner anywhere from (0,0) to (11,11), giving good coverage so we can find a spot far from snake. Let me make the square side length a constant SQUARE_SIDE = 4. The loop is the perimeter of a square with side SQUARE_SIDE measured in tiles. The pattern (relative offsets around the perimeter) is constant. constructor Monster(int offsetX, int offsetY, int squareSide) — origin top-left corner + side length. Builds perimeter loop List<Coord> and sets position index 0."
+
+## What Went Wrong
+A Spec Gap - I intended the monster to have a fixed square patrol perimeter. I wanted the monster to spawn on a random valid tile on that patrolling square every time the snake died. Zoo interpreted a fixed square as a fixed shape rather than a fixed location because I hadn't specified its coordinates.
+## Recovery Technique and Corrective Prompt
+I initially accepted the diff, then after running it and realizing that it was not what I intended, I reverted the change and added a new prompt. I specified my preferences for the monster's patrolling square as follows. 
+Follow up prompt: "I want the patrol to be a fixed square with the 4 corners being (3,3) , (12,3), (12,12), (3,12). The monstor randomly spawns on the perimeter but the patrol route stays constand indepedent of the spawn location. Every time the snake dies, the monster selects a new valid random starting position along that route. All previous spawning rstrictions still apply. and existing JUnit tests must remain unchanged."
+## Final Result and Verification
+Zoo correctly implemented the monster to have a set patrolling square that always stays the same. The only thing that changes is its spawn location on that square. This appeared correct after running java Main.java as well as running JUnit tests in MonsterTest.java to make sure that the patrolling grid was consistent and to make sure that the monster never spawned on an object(apple, pineapple). All JUnit tests passed
+## What I Would Do Differently
+I would be more specific in my first prompt as to what I want my patrol perimeter to look like. Having set coordinates helped the AI map out the perimeter instead of assuming that it knows what I mean. I will now specify the my intention between random spawn points and fixed mvement boundaries in future prompts

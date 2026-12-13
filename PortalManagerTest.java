@@ -1,6 +1,7 @@
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -614,7 +615,9 @@ public class PortalManagerTest {
     }
 
     /**
-     * Portals regenerated on restart avoid monster positions.
+     * Portals regenerated on restart avoid monster positions. Restart returns
+     * to level 1, where the chasing monster is absent, so only the patrolling
+     * monster's tile is asserted against.
      */
     @Test
     public void testRestartPortalsAvoidMonsters() {
@@ -634,11 +637,10 @@ public class PortalManagerTest {
         PortalManager portals = state.getPortals();
         Monster newMonster = state.getMonster();
         DynamicMonster newDynamic = state.getDynamicMonster();
+        assertNull(newDynamic, "chaser is absent on level 1 after restart");
         for (Coord p : portals.getPortals()) {
             assertNotEquals(newMonster.getPosition(), p,
                     "portal overlaps patrolling monster after restart");
-            assertNotEquals(newDynamic.getPosition(), p,
-                    "portal overlaps dynamic monster after restart");
         }
     }
 

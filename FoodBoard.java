@@ -48,6 +48,9 @@ public class FoodBoard {
     private Coord pineapple;
     // How many apples the player has eaten since the last reset
     private int applesConsumed;
+    // Tiles occupied by portals; food must never re-spawn on these.
+    // Updated externally by MovementController before food resolution.
+    private Set<Coord> portalTiles = Collections.emptySet();
 
     /**
      * Creates a board that randomly scatters its apples and pineapple around the
@@ -163,6 +166,7 @@ public class FoodBoard {
         Set<Coord> blocked = new HashSet<>(snake.getSegments());
         blocked.addAll(apples);
         blocked.add(pineapple);
+        blocked.addAll(portalTiles);
         apples.add(index, randomFreeTile(blocked));
         return true;
     }
@@ -190,6 +194,7 @@ public class FoodBoard {
         Set<Coord> blocked = new HashSet<>(snake.getSegments());
         blocked.addAll(apples);
         blocked.add(pineapple);
+        blocked.addAll(portalTiles);
         return blocked;
     }
 
@@ -244,5 +249,15 @@ public class FoodBoard {
     /** @return how many apples the player has consumed since the last reset */
     public int getApplesConsumed() {
         return applesConsumed;
+    }
+
+    /**
+     * Updates the set of portal tiles that food must avoid when re-spawning.
+     * Pass an empty set (or null) to clear the constraint.
+     *
+     * @param tiles the current portal positions, or null/empty for none
+     */
+    public void setPortalTiles(Set<Coord> tiles) {
+        this.portalTiles = (tiles == null) ? Collections.emptySet() : tiles;
     }
 }

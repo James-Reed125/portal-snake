@@ -53,9 +53,12 @@ public class LevelConfig {
     // a fixed loop is dodgeable, but faster at higher levels.
     public static final int[] MONSTER_TICK_MILLIS = {320, 290, 260};
 
-    // Chasing (dynamic) monster tick interval per level. The chaser always steps
-    // slower than the snake so it is evadable with quick turns.
-    public static final int[] DYNAMIC_TICK_MILLIS = {340, 310, 280};
+    // Chasing (dynamic) monster tick interval per level. Each entry is the
+    // snake's tick divided by 0.4, i.e. the chaser moves at 40% of the snake's
+    // speed (interval = snakeTick / 0.4 = snakeTick * 2.5), which keeps it
+    // easily dodgeable. The level 1 slot is never used at runtime because the
+    // chaser is absent on level 1 (it only hunts on levels 2 and 3).
+    public static final int[] DYNAMIC_TICK_MILLIS = {600, 525, 450};
 
     // Chebyshev spawn distance the patrolling monster keeps from the snake on
     // each level. On tiny grids this shrinks so the (also smaller) loop still

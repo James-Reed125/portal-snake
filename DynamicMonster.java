@@ -43,10 +43,11 @@ public class DynamicMonster {
     // How many tiles ahead of the snake's head the monster aims to reach.
     public static final int TARGET_AHEAD = 3;
 
-    // Default milliseconds between this monster's steps. Chosen to be slower than
-    // the snake's {@value MovementController#DEFAULT_TICK_INTERVAL_MILLIS} ms default
-    // and independent of it, so a chasing monster stays dodgeable.
-    public static final int DEFAULT_DYNAMIC_TICK_MILLIS = 280;
+    // Default milliseconds between this monster's steps. Chosen to be exactly
+    // 2.5x the snake's {@value MovementController#DEFAULT_TICK_INTERVAL_MILLIS} ms
+    // default (independent of it), i.e. the chaser moves at 40% of the snake's
+    // speed so it stays dodgeable.
+    public static final int DEFAULT_DYNAMIC_TICK_MILLIS = 500;
 
     // The monster must spawn strictly further than this many tiles (Chebyshev)
     // from every snake segment.
